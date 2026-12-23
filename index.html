@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; connect-src 'none'; worker-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>HBP PDF Accessibility Remediator</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232953d5'/%3E%3Cpath fill='white' d='M8 6h4v8h8V6h4v20h-4v-8h-8v8H8z'/%3E%3C/svg%3E">
+  <script type="module" src="./src/ui.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zm0 0v6h6M8 13h8m-8 4h6"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1M3 18a2 2 0 0 0 2 2h13q1.5 0 2-1.5l2-7q.3-1.5-1.5-1.5h-14q-1.5 0-1.8 1.5z"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="flask" viewBox="0 0 24 24"><path d="M8 3h8M10 3v6L4 18q-1.5 3 2 3h12q3.5 0 2-3l-6-9V3M7 14h10"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2q-4 3-9 3v5q0 8 9 12 9-4 9-12V5q-5 0-9-3Zm-4 10 3 3 5-6"/></symbol>
+    <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14.5h18M10 9v11"/></symbol>
+    <symbol id="lines" viewBox="0 0 24 24"><path d="M4 6h.5M9 6h11M4 12h.5m4.5 0h11M4 18h.5M9 18h11"/></symbol>
+    <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5M7 10h6m-3-3v6"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to workspace</a>
+  <header class="bar">
+    <div class="wrap bar-inner">
+      <div class="brand">
+        <svg width="34" height="36" viewBox="0 0 34 36" aria-hidden="true">
+          <path d="M3 7.6 20 .7c1.7-.7 3.4.5 3.4 2.3v23.3L6 33.4c-1.5.6-3-.5-3-2.1Z" fill="#95afff"/>
+          <path d="M9 6.8a2 2 0 0 1 2-2h13l7 7V32a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2Z" fill="#2854d7"/>
+          <path d="M24 4.8v5a2 2 0 0 0 2 2h5Z" fill="#b7cdff"/>
+          <path d="M15 14v12m9-12v12M15 20h9" stroke="white" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        HBP Remediator
+      </div>
+      <nav aria-label="Help and privacy">
+        <button class="plain" data-open="guide"><svg class="icon"><use href="#book"/></svg>Testing guide</button>
+        <button class="plain" data-open="privacy"><svg class="icon"><use href="#lock"/></svg>Privacy</button>
+        <span class="local"><span aria-hidden="true"></span>Local processing</span>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <div class="intro">
+      <div class="title-row"><h1>PDF accessibility remediator</h1><span class="experiment"><svg class="icon"><use href="#flask"/></svg>Experimental</span></div>
+      <p>Repair or create accessibility tags for Highway Bridge Program reports.</p>
+    </div>
+    <noscript>Enable JavaScript to process PDFs locally in this browser.</noscript>
+    <p id="notice" class="notice" role="alert" hidden></p>
+    <div class="workspace">
+      <section id="documents" class="panel" aria-labelledby="doc-heading">
+        <div class="panel-head">
+          <h2 id="doc-heading"><svg class="icon"><use href="#folder"/></svg>Documents <span id="count">0</span></h2>
+          <div id="file-actions" class="group" hidden>
+            <button class="plain" id="clear">Clear all</button>
+            <button class="button small" id="add"><svg class="icon"><use href="#plus"/></svg>Add files</button>
+          </div>
+        </div>
+        <input id="files" type="file" multiple accept=".pdf,application/pdf" aria-label="Select PDF files" hidden>
+        <div id="empty">
+          <div id="dropzone">
+            <svg class="art" viewBox="0 0 200 140" aria-hidden="true">
+              <defs>
+                <linearGradient id="back" x2=".5" y2="1"><stop stop-color="#eff5ff"/><stop offset="1" stop-color="#d5e2ff"/></linearGradient>
+                <linearGradient id="front" x2=".7" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f6f9ff"/></linearGradient>
+                <linearGradient id="blue" x2=".5" y2="1"><stop stop-color="#5286fd"/><stop offset="1" stop-color="#2250d5"/></linearGradient>
+              </defs>
+              <ellipse cx="100" cy="126" rx="71" ry="6" fill="#dbe6fe" opacity=".65"/>
+              <g transform="rotate(-14 94 76)">
+                <rect x="52" y="25" width="76" height="94" rx="7" fill="url(#back)" stroke="#afc6f7" stroke-width="1.5"/>
+                <path d="M63 44h42M63 53h42M63 63h42M63 75h42" stroke="#c2d5f8" stroke-width="4" stroke-linecap="round"/>
+              </g>
+              <g transform="rotate(4 105 66)">
+                <path d="M75 13q-7 0-7 7v91q0 7 7 7h63q7 0 7-7V35l-22-22Z" fill="url(#front)" stroke="#7da5f3" stroke-linejoin="round" stroke-width="1.6"/>
+                <path d="M123 13v16q0 6 6 6h16" stroke="#7da5f3" fill="#e3eeff" stroke-width="1.6"/>
+                <rect x="80" y="30" width="28" height="6" rx="3" fill="#5587ee"/>
+                <path d="M82 47h48M82 56h31" stroke="#c4d7f9" stroke-width="4" stroke-linecap="round"/>
+                <rect x="80" y="68" width="52" height="32" rx="2.5" fill="#eff5ff" stroke="#a6c4f7" stroke-width="1.3"/>
+                <path d="M80 79h52M80 89h52M98 68v32m17-32v32" stroke="#a6c4f7" stroke-width="1.3"/>
+                <rect x="80" y="68" width="52" height="11" rx="2" fill="#8fb4f6"/>
+              </g>
+              <circle cx="141" cy="101" r="24" fill="url(#blue)" stroke="#f7faff" stroke-width="4"/>
+              <path d="M141 111V92m-8 8 8-8 8 8" fill="none" stroke="white" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M35 40h10M40 35v10m119 10h13m-6.5-6.5v13" stroke="#95b5f8" stroke-linecap="round" stroke-width="2.4"/>
+              <circle cx="33" cy="94" r="2.8" fill="#c1d4fa"/><circle cx="153" cy="19" r="3" fill="#a6c4f7"/>
+            </svg>
+            <h3>Drop PDF files here</h3>
+            <p>Select one or more reports to get started.</p>
+            <button class="button primary" id="browse"><svg class="icon"><use href="#folder"/></svg>Browse files</button>
+          </div>
+          <div class="formats">
+            <span>Supported formats</span>
+            <span class="chip"><svg class="icon"><use href="#table"/></svg>Lump Sum Backup</span>
+            <span class="chip"><svg class="icon"><use href="#lines"/></svg>Line Item</span>
+          </div>
+        </div>
+        <div id="loaded" hidden>
+          <ul id="queue" aria-label="Imported files"></ul>
+          <div id="tabs">
+            <div class="group">
+              <button class="plain tab" aria-pressed="true" aria-controls="viewer" id="preview-tab">Original preview</button>
+              <button class="plain tab" aria-pressed="false" aria-controls="results" id="results-tab" disabled>Results</button>
+            </div>
+            <button class="button small" id="batch" hidden><svg class="icon"><use href="#download"/></svg>Download ZIP</button>
+          </div>
+          <div id="viewer">
+            <div id="preview-tools">
+              <button id="previous" class="plain square" aria-label="Previous page"><svg class="icon"><use href="#prev"/></svg></button>
+              <span id="page" aria-live="polite"></span>
+              <button id="next-page" class="plain square" aria-label="Next page"><svg class="icon"><use href="#next"/></svg></button>
+              <button id="zoom" class="plain" aria-pressed="false"><svg class="icon"><use href="#magnify"/></svg>Zoom</button>
+            </div>
+            <div id="canvas-wrap" tabindex="0" role="region" aria-label="Original PDF page">
+              <p id="preview-message"></p>
+              <canvas id="canvas" role="img" hidden></canvas>
+            </div>
+          </div>
+          <section id="results" aria-labelledby="results-tab" hidden></section>
+        </div>
+        <div class="secure"><svg class="icon"><use href="#shield"/></svg>Files stay on your device. Originals are never changed.</div>
+      </section>
+
+      <section class="panel" aria-labelledby="settings-heading">
+        <div class="panel-head"><h2 id="settings-heading"><svg class="icon"><use href="#sliders"/></svg>Processing settings</h2></div>
+        <fieldset id="settings" aria-labelledby="settings-heading">
+          <label class="label" for="template">Report format</label>
+          <div class="select-wrap">
+            <select id="template">
+              <option value="auto">Auto-detect</option>
+              <option value="lump">Lump Sum Backup</option>
+              <option value="line">Line Item</option>
+            </select>
+            <svg class="icon"><use href="#down"/></svg>
+          </div>
+          <fieldset id="modes">
+            <legend>Processing mode</legend>
+            <label class="mode">
+              <input type="radio" name="mode" value="repair" checked>
+              <span><span class="mode-title">Repair existing tags <span class="badge">Recommended</span></span><span class="description">Fix tags on a PDF already tagged in Acrobat.</span></span>
+            </label>
+            <label class="mode">
+              <input type="radio" name="mode" value="full">
+              <span><span class="mode-title">Full auto-tagging <span class="badge beta">Experimental</span></span><span class="description">Build tags from an untagged report.</span></span>
+            </label>
+            <label class="mode">
+              <input type="radio" name="mode" value="strip">
+              <span><span class="mode-title">Strip tags <span class="badge test">Testing</span></span><span class="description">Create a separate, untagged baseline.</span></span>
+            </label>
+          </fieldset>
+          <details id="options">
+            <summary>Remediation options <span id="option-count"></span><svg class="icon"><use href="#down"/></svg></summary>
+            <div id="switches"></div>
+          </details>
+          <p id="option-note" role="status" hidden></p>
+          <p id="strip-message" hidden>Strip mode removes accessibility structure and previous PDF/UA identification. Use the output only as a test baseline.</p>
+        </fieldset>
+        <div class="run">
+          <p id="eligibility" hidden></p>
+          <progress id="progress" max="1" aria-label="Batch progress" hidden></progress>
+          <div id="status" role="status" aria-atomic="true"></div>
+          <button class="button primary" id="process" disabled><span>Process PDFs</span><svg class="icon"><use href="#arrow"/></svg></button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap">Independent experimental tool. No government affiliation or endorsement. Verify all outputs in Acrobat and PAC 3.</footer>
+
+  <dialog id="privacy" aria-labelledby="privacy-title">
+    <div class="dialog-title"><h2 id="privacy-title">Privacy and local processing</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
+    <p>The web edition requests static app files from the site host. The standalone HTML edition bundles those files for offline use. No account is needed.</p>
+    <p>Your PDFs, filenames, text and metadata stay on this device. All inspection, rendering, tagging and packaging run in the browser. The app has no analytics, external AI services, backend or document database.</p>
+    <p>Removing a file or closing this tab clears it from the workspace. Downloaded copies and reports remain on your device and may contain document details. Store and share them with care.</p>
+    <p>This is an independent experiment. Use public test documents and follow your organization’s rules for handling files.</p>
+  </dialog>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="dialog-title"><h2 id="guide-title">Testing guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
+    <p>Use a separate run for each HBP format. Start with Lump Sum Backup. Line Item funding history needs particular attention.</p>
+    <ol>
+      <li><strong>Create a baseline.</strong> Open the original, choose Strip tags and download the copy. Verify the missing structure and record checker findings.</li>
+      <li><strong>Test repair.</strong> In Acrobat Pro, disable cloud-based auto-tagging under Preferences → Accessibility. Once local processing is confirmed, auto-tag the baseline, save a separate copy and import it here. Choose Repair existing tags and download the PDF and change report.</li>
+      <li><strong>Test full tagging.</strong> Import the same untagged baseline and choose Full auto-tagging. Keep both outputs for comparison.</li>
+      <li><strong>Compare.</strong> Run Acrobat’s Accessibility Checker and PAC 3 on each output. Record unresolved issues, processing time and time spent on manual fixes.</li>
+    </ol>
+    <p>Inspect the tag tree, single H1, reading order, links, row and column headers, empty cells, fiscal years, negative amounts, totals, narrative notes and contrast. Check every page against the original.</p>
+    <p>The change report is a record of local processing. This app does not certify PDF/UA compliance or run Acrobat or PAC 3. Complete final metadata and identification in Acrobat only after verification.</p>
+  </dialog>
+</body>
+</html>
