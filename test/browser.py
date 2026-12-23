@@ -19,6 +19,7 @@ The test serves only dist on a loopback port and rejects nonlocal requests.
 There is no sample download and there are no saved PDF or report files.
 """
 import argparse
+import hashlib
 import io
 import json
 import subprocess
@@ -115,6 +116,11 @@ def check(page, inputs, synthetic, axe):
                 assert pdf.startswith(b'%PDF-')
                 assert report['format'] == ('lump', 'line')[index]
                 assert report['mode'] == mode and report['pages'] == (2 if synthetic else (32, 8)[index])
+                assert report['sha256'] == hashlib.sha256(pdf).hexdigest()
+                assert report['pac3Executed'] is False and 'pac3Review' not in report
+                assert report['preflightBefore']['checks'] and report['preflight']['checks']
+                assert report['preflight']['pac3Executed'] is False
+                assert report['preflight']['tags'] == report['outputTags']
                 if mode == 'strip':
                     assert report['outputTags'] == 0
                 else:
@@ -126,7 +132,33 @@ def check(page, inputs, synthetic, axe):
                         assert report['links'] == (1 if synthetic else 2)
                 pdfs.append(pdf)
         assert download('#results .primary') in pdfs
-        assert json.loads(download('#results .button:not(.primary)'))['mode'] == mode
+        report_button = '#results .button:not(.primary)'
+        active = json.loads(download(report_button))
+        assert active['mode'] == mode
+        expect(page.locator('#pf-comparison')).to_contain_text('Input')
+        page.locator('#preflight-details > summary').click()
+        checks = active['preflight']['checks']
+        for choice in ('all', 'issue', 'manual', 'untested'):
+            page.locator('#preflight-filter').select_option(choice)
+            expect(page.locator('.pf-check')).to_have_count(
+                sum(choice == 'all' or c['status'] == choice for c in checks))
+        scan('open preflight')
+        if mode == 'full' and synthetic:
+            page.locator('#pac-review > summary').click()
+            page.locator('#pac-version').fill('test only')
+            page.locator('#pac-failures').fill('-1')
+            expect(page.locator('#pac-failures')).to_have_attribute('aria-invalid', 'true')
+            page.locator('#pac-failures').fill('0')
+            page.locator('#pac-warnings').fill('3')
+            page.locator('#pac-notes').fill('synthetic UI test')
+            scan('manual observations')
+            updated = json.loads(download(report_button))
+            assert updated['pac3Review'] == dict(source='user-entered', sha256=active['sha256'],
+                failures=0, warnings=3, version='test only', notes='synthetic UI test')
+            assert updated['preflight'] == active['preflight'] and not updated['pac3Executed']
+            with zipfile.ZipFile(io.BytesIO(download('#batch'))) as batch:
+                reports = [json.loads(batch.read(n)) for n in batch.namelist() if n.endswith('.json')]
+                assert [r for r in reports if 'pac3Review' in r] == [updated]
         print('Verified both reports in', 'limited repair' if limited else mode)
         return pdfs
 

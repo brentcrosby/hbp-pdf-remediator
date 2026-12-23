@@ -4,6 +4,8 @@ An independent, experimental desktop browser tool for two Highway Bridge Program
 
 ## Try it
 
+[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). Version 0.2 compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
+
 Select one or more reports or drop them on the Documents panel. Inspect the original pages and the detected format. Choose a mode and select **Process PDFs**. Review each result, save the new PDF and JSON report, or use **Download ZIP** for multiple results. The input is read-only.
 
 | Mode | When to use it | What changes |
@@ -50,7 +52,7 @@ Open [the local build](http://127.0.0.1:4173/). To package a self-contained desk
 
 ## GitHub Pages
 
-The build uses relative asset paths for a project site. Publish only the contents of **dist** as the site. No base URL, environment secrets or server-side routes are required. Source and documentation can live on the same branch with the release build in **docs**.
+The build uses relative asset paths for a project site. The live site serves the self-contained **npm run offline** output as **docs/index.html**. To host a split build instead, publish the contents of **dist** as the site. No base URL, environment secrets or server-side routes are required. Source and documentation can live on the same branch with the release build in **docs**.
 
 For a new public GitHub repository, **bash scripts/create-pages.sh** uses the active GitHub CLI account, builds and tests the project, then publishes an explicit list of project files and the static build. It stops if repository creation fails. Run it only when creating a new public project. An existing deployment can be updated by copying the new build into its Pages directory and committing that release. Keep all input and output files outside the repository. See [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 

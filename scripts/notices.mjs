@@ -6,6 +6,8 @@ const packages = [
   'pako',
   'tslib',
   'fflate',
+  'saxes',
+  'xmlchars',
   'pdfjs-dist',
   '@fontsource-variable/inter'
 ]
@@ -14,6 +16,7 @@ for (const id of packages) {
   const dir = 'node_modules/' + id
   const pkg = JSON.parse(readFileSync(dir + '/package.json'))
   chunks.push(id + ' ' + pkg.version + ' (' + pkg.license + ')')
+  if (id === 'saxes') chunks.push(readFileSync('scripts/saxes-license.txt', 'utf8'))
   for (const item of readdirSync(dir).filter((x) => /^(license|copyrightnotice|notice)(\.|$)/i.test(x))) {
     chunks.push(readFileSync(dir + '/' + item, 'utf8'))
   }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PDFDocument, PDFString } from 'pdf-lib'
@@ -192,4 +193,44 @@ test('individual switches affect the produced structure and warnings', async () 
   assert.equal(get(d.catalog, 'Lang'), undefined)
   assert.equal(tree.ann.size, 0)
   assert.equal(annotations(d.getPage(0)).length, 1)
+})
+test('repair prunes stale grid estimates only and preserves shared styling', async () => {
+  const doc = await load((await full(await fixture())).bytes)
+  const {nodes} = inspectTree(doc), ctx = doc.context
+  const row = nodes.find((n) => n.role === 'Table').kids[1]
+  const cell = row.kids[1], title = nodes.find(n => n.role === 'H1')
+  const shared = ctx.register(ctx.obj({ O: 'Layout', ADBE_MinWidth: 85, LineHeight: 12, BorderColor: [0, 0, 0] }))
+  title.d.set(N('A'), shared)
+  cell.d.set(N('A'), ctx.obj([shared, { O: 'ADBE_Table', ADBE_Confidence: 62 }]))
+  const check = async (bytes, expected) => {
+    const out = await processPDF(bytes)
+    const updated = inspectTree(await load(out.bytes)).nodes
+    const a = ref => list(get(updated.find(n => n.ref === ref).d, 'A'))[0]
+    assert.equal(out.report.staleAttributesRemoved, expected)
+    assert.equal(get(a(title.ref), 'ADBE_MinWidth').asNumber(), 85)
+    assert.equal(!!raw(a(cell.ref), 'ADBE_MinWidth'), expected === 0)
+    assert.equal(get(a(cell.ref), 'LineHeight').asNumber(), 12)
+    assert.equal(get(a(cell.ref), 'BorderColor').size(), 3)
+  }
+  await check(await save(doc), 0)
+  get(row.d, 'K').remove(row.kids.findIndex(n => n.role === 'TD' && !n.ids.length))
+  await check(await save(doc), 2)
+})
+
+test('preflight compares serialized copies and distinguishes a deliberately stripped copy', async () => {
+  const input = await fixture('lump')
+  const { bytes, report } = await full(input)
+  assert.equal(report.preflightBefore.tags, 0)
+  assert.equal(report.preflight.h1, 1)
+  assert.equal(report.preflight.pac3Executed, false)
+  assert.equal(report.sha256, createHash('sha256').update(bytes).digest('hex'))
+  assert.ok(report.preflightChanges.some(c => c.id === 'tree' &&
+    c.before.status === 'issue' && c.after.status === 'clear'))
+  const stripped = (await processPDF(bytes, { mode: 'strip' })).report
+  assert.equal(stripped.preflightBefore.tags, report.preflight.tags)
+  assert.equal(stripped.preflight.tags, 0)
+  assert.ok(stripped.preflightChanges.some(c => c.id === 'tree' &&
+    c.before.status === 'clear' && c.after.status === 'issue'))
+  assert.equal(stripped.pac3Executed, false)
+  assert.equal(stripped.pac3Review, undefined)
 })

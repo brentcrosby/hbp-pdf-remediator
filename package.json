@@ -1,6 +1,6 @@
 {
   "name": "hbp-pdf-remediator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local, experimental browser remediation for two Highway Bridge Program PDF report layouts.",
   "scripts": {
     "test": "node --test test/*.test.js",
@@ -15,7 +15,8 @@
     "@pdf-lib/standard-fonts": "1.0.0",
     "fflate": "0.8.4",
     "pdf-lib": "1.17.1",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "saxes": "6.0.0"
   },
   "devDependencies": {
     "vite": "8.4.5"

@@ -16,10 +16,11 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
+from graphlib import CycleError, TopologicalSorter
 
 import pymupdf
 from pypdf import PdfReader
-from pypdf.generic import IndirectObject, NullObject
+from pypdf.generic import ByteStringObject, IndirectObject, NullObject, TextStringObject
 
 
 TEXT = {b"Tj", b"TJ", b"'", b'"'}
@@ -225,6 +226,76 @@ def attributes(obj, classes):
     return result
 
 
+def header_graph(cells, role, attrs, ids, label, check, counts):
+    """Resolve explicit TH and TD associations once per physical cell, including spans."""
+    local = {ref(cell) for cell in cells.values() if role(cell) == "/TH"}
+    edges = defaultdict(set)
+    for (r, c), cell in cells.items():
+        source = ref(cell)
+        a = attrs(get(cell))
+        if "/Headers" not in a:
+            continue
+        at = f"{label}: cell {r+1},{c+1}"
+        links = get(a["/Headers"])
+        if not isinstance(links, list) or not links:
+            check(False, f"{at} has an invalid Headers array")
+            continue
+        for h in links:
+            key = get(h)
+            if not isinstance(key, (TextStringObject, ByteStringObject)) or not key:
+                check(False, f"{at} has an invalid header ID")
+                continue
+            target = ref(ids.get(key))
+            if not target or target not in local:
+                check(False, f"{at} references a missing, non-header or different-table ID")
+            elif target == source:
+                check(False, f"{at} references itself")
+            elif target in edges[source]:
+                check(False, f"{at} has a duplicate header reference")
+            else:
+                edges[source].add(target)
+                counts["explicitHeaderLinks"] += 1
+                counts["headerLinksFromTH" if source in local else "headerLinksFromTD"] += 1
+    try:
+        TopologicalSorter(edges).prepare()
+    except CycleError:
+        check(False, f"{label}: cycle among header references")
+    return edges
+
+
+def history_headers(grid, nrows, cols, edges, role, label, check, counts):
+    """Match the Line Item template's record boundaries without trusting generated ID names."""
+    def expect(r, c, required):
+        actual = edges.get(ref(grid[r, c]), set())
+        check(actual == required, f"{label}: incorrect history associations at {r+1},{c+1}")
+
+    group, sources = set(), set()
+    for r in range(1, nrows):
+        if role(grid[r, 0]) == "/TH":
+            # Source rows share the same project and phase through RowSpan.
+            current = {ref(grid[r, 0]), ref(grid[r, 2])}
+            check(not group or current == group, f"{label}: inconsistent spans at row {r+1}")
+            group = current
+            source = ref(grid[r, 1])
+            sources.add(source)
+            for c in (0, 2):
+                expect(r, c, {ref(grid[0, c])})
+            expect(r, 1, group | {ref(grid[0, 1])})
+            for c in range(3, cols):
+                expect(r, c, group | {source, ref(grid[0, c])})
+        else:
+            # The spanning notes must belong to every funding source in this record.
+            check(bool(group and sources), f"{label}: history notes without funding rows at {r+1}")
+            check(all(ref(grid[r, c]) == ref(grid[r, 0]) for c in range(cols-2)),
+                  f"{label}: incomplete history note span at row {r+1}")
+            expect(r, 0, group | sources)
+            expect(r, cols-2, group)
+            expect(r, cols-1, group | {ref(grid[r, cols-2]), ref(grid[0, cols-1])})
+            counts["phaseHistoryRecords"] += 1
+            group, sources = set(), set()
+    check(not group, f"{label}: history ends without a note and total row")
+
+
 def table_check(node, runs, role, attrs, ids, number, check, counts):
     """Expand spans and check fiscal columns independently of the app."""
     label = f"Table {number}"
@@ -238,7 +309,7 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
         elif role(child) != "/Caption":
             check(False, f"{label}: unexpected direct child")
     check(len(rows) >= 2, f"{label}: incomplete table")
-    grid = {}
+    grid, cells = {}, {}
     for r, row in enumerate(rows):
         c = 0
         check(role(row) == "/TR", f"{label}: invalid row role")
@@ -246,6 +317,7 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
             while (r, c) in grid:
                 c += 1
             a, tag = attrs(get(cell)), role(cell)
+            cells[r, c] = cell
             check(tag in {"/TH", "/TD"}, f"{label}: invalid cell role")
             if tag == "/TH":
                 scopes = {"/Column", "/Both"} if r == 0 else {"/Row", "/Both"}
@@ -254,11 +326,9 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
                 check(r > 0, f"{label}: first row contains a TD")
                 if not runs[ref(cell)]:
                     counts["emptyTD"] += 1
-                for h in items(a.get("/Headers")):
-                    check(get(h) in ids and role(ids[get(h)]) == "/TH",
-                          f"{label}: unresolvable header ID")
             height, width = get(a.get("/RowSpan", 1)), get(a.get("/ColSpan", 1))
-            if not (1 <= height <= len(rows)-r and 1 <= width <= 100):
+            if not (isinstance(height, int) and isinstance(width, int)
+                    and 1 <= height <= len(rows)-r and 1 <= width <= 100):
                 check(False, f"{label}: invalid span")
                 return
             for y in range(r, r+height):
@@ -268,6 +338,7 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
             c += width
     cols = max((c for _, c in grid), default=-1)+1
     check(len(grid) == len(rows)*cols and cols > 1, f"{label}: irregular rows")
+    edges = header_graph(cells, role, attrs, ids, label, check, counts)
     headers = {}
     for c in range(cols):
         values = runs[ref(grid.get((0, c)))]
@@ -283,7 +354,9 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
     check(set(headers) == set(range(min(headers), cols)), f"{label}: missing fiscal column")
     history = min(headers) == 3
     check(min(headers) in {1, 3}, f"{label}: unexpected row header width")
-    if not history:
+    if history and len(grid) == len(rows)*cols:
+        history_headers(grid, len(rows), cols, edges, role, label, check, counts)
+    elif not history:
         title = "".join(s for _, s, _, _ in runs[ref(grid.get((0, 0)))])
         expected = 5 if re.sub(r"\s", "", title.lower()).startswith("phasesummary") else 6
         check(len(rows) == expected, f"{label}: incomplete summary rows")
@@ -298,11 +371,6 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
             check(not get(cell).get("/ActualText"), f"{label}: replacement text on blank cell")
         row_headers = [grid[r, j] for j in range(c) if (r, j) in grid and role(grid[r, j]) == "/TH"]
         check(bool(row_headers), f"{label}: no row header at {r+1},{c+1}")
-        if history:
-            required = row_headers + [grid.get((0, c))]
-            associated = [get(h) for h in items(attrs(get(cell)).get("/Headers"))]
-            check(all(get(h).get("/ID") in associated for h in required if h is not None),
-                  f"{label}: missing direct column/row association at {r+1},{c+1}")
         for page, s, x, y in amounts:
             # An approximate midpoint is sufficient for these 60+ pt columns.
             # The tolerance leaves near-boundary cases to manual review.
@@ -479,9 +547,18 @@ def structural(doc, strip, check, counts):
     for key, (n, link) in links_by_ref.items():
         linked = claim(link.get("/StructParent"))
         check(key in objects and ref(linked) == objects[key], f"Page {n}: invalid link association")
-        check(bool(link.get("/Contents") or get(linked or {}).get("/Alt")),
-              f"Page {n}: link has no accessible description")
         x0, y0, x1, y1 = link["/Rect"]
+        crop = doc.pages[n-1].cropbox
+        hidden = int(get(link.get("/F", 0))) & 2
+        outside = (max(x0, x1) < crop.left or min(x0, x1) > crop.right or
+                   max(y0, y1) < crop.bottom or min(y0, y1) > crop.top)
+        if not hidden and not outside:
+            # Matterhorn 28-012 requires the visible Link annotation's own
+            # description, even when the enclosing element has an Alt entry.
+            description = get(link.get("/Contents"))
+            present = isinstance(description, (TextStringObject, ByteStringObject)) and bool(description.strip())
+            check(present, f"Page {n}: visible link missing its own Contents description")
+            counts["linksWithContents"] += int(present)
         check(any(page == n and x0-1 <= x <= x1+1 and y0-1 <= y <= y1+1
                   for page, s, x, y in runs[ref(linked)] if s),
               f"Page {n}: link and visible text are in different locations")

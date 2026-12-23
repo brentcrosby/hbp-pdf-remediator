@@ -134,7 +134,14 @@ function refresh() {
       const tagInfo = tagged ? formatNumber(tags) + ' existing tags' : 'Untagged'
       entry.detail.textContent = [formats[format] || formats.unknown, pages(pageCount), tagInfo, fileSize(entry.file.size)].join(' · ')
     }
-    const output = entry.output ? modes[entry.output.report.mode] + ' · Output ready' : ''
+    let output = ''
+    if (entry.output) {
+      const { mode, preflight } = entry.output.report
+      const issues = preflight?.checks?.filter(c => c.status === 'issue').length
+      const brief = issues == null ? 'Preflight incomplete' : mode === 'strip' ?
+        'Untagged baseline' : formatNumber(issues) + ' local issue' + (issues === 1 ? '' : 's')
+      output = modes[mode] + ' · Output ready · ' + brief
+    }
     entry.state.textContent = [entry.processing ? 'Processing…' : output, reason || entry.error].filter(Boolean).join(' · ')
     entry.state.classList.toggle('alert', Boolean(entry.error || (entry.info && reason)))
     entry.state.hidden = !entry.state.textContent
@@ -360,6 +367,169 @@ byId('batch').onclick = () => {
     notice('Could not create the ZIP. Download files individually. ' + message(error))
   }
 }
+const checkNames = {
+  issue: 'Issue', review: 'Caution', untested: 'Untested', manual: 'Manual check',
+  clear: 'No issue detected', na: 'Not applicable'
+}
+function expandable(id, title) {
+  const details = el('details')
+  details.id = id
+  const summary = el('summary', title)
+  summary.append(icon('down'))
+  details.append(summary)
+  return details
+}
+function preflightView(report) {
+  const panel = el('section', '', 'pf-panel')
+  panel.id = 'preflight'
+  const heading = el('h4', 'Local preflight')
+  heading.id = 'preflight-heading'
+  panel.setAttribute('aria-labelledby', heading.id)
+  panel.append(heading)
+  const checks = report.preflight?.checks
+  if (!checks?.length) {
+    panel.append(el('p', 'Preflight incomplete. ' + (report.preflightError || 'No report available.'), 'alert'),
+      el('p', 'Check this export manually in Acrobat and PAC 3 before use.'))
+    return panel
+  }
+  const counts = el('div', '', 'pf-metrics')
+  for (const [key, label] of Object.entries({ issue: 'Issues', review: 'Cautions', untested: 'Untested', manual: 'Manual checks' })) {
+    const n = checks.filter(c => c.status === key).length
+    const metric = el('div', '', 'pf-metric ' + (n ? 'pf-' + key : ''))
+    metric.append(el('strong', formatNumber(n)), ' ' + label)
+    counts.append(metric)
+  }
+  panel.append(counts)
+  const before = report.preflightBefore?.checks
+  if (before?.length) {
+    const changes = el('p', '', 'pf-comparison')
+    changes.id = 'pf-comparison'
+    const pair = key => [before, checks].map(set => formatNumber(set.filter(c => c.status === key).length)).join(' → ')
+    changes.append(el('strong', 'Input → export'), ' · Issues ' + pair('issue') + ' · Cautions ' + pair('review'))
+    panel.append(changes)
+  }
+  panel.append(el('p', 'Each check counts once, even with multiple findings. This app does not run PAC 3 or Acrobat.'))
+  if (report.mode === 'strip') {
+    panel.append(el('p', 'Missing tags are expected in this intentionally untagged baseline.', 'alert'))
+  }
+  const detail = expandable('preflight-details', 'Local check details')
+  const controls = el('div', '', 'pf-tools')
+  const label = el('label', 'Show')
+  const filter = el('select')
+  filter.id = label.htmlFor = 'preflight-filter'
+  const groups = el('div')
+  groups.id = 'preflight-groups'
+  filter.setAttribute('aria-controls', groups.id)
+  const match = el('span')
+  match.setAttribute('role', 'status')
+  for (const [value, title] of Object.entries({
+    findings: 'Issues and cautions', all: 'All checks', issue: 'Issues', review: 'Cautions',
+    untested: 'Untested', manual: 'Manual checks', clear: 'No issue detected', na: 'Not applicable'
+  })) filter.append(new Option(title, value))
+  if (!checks.some(c => c.status === 'issue' || c.status === 'review')) filter.value = 'all'
+  controls.append(label, filter, match)
+  detail.append(controls, groups)
+  function renderChecks() {
+    groups.replaceChildren()
+    const scope = filter.value
+    const byGroup = new Map()
+    const visible = checks.filter(c => scope === 'all' || c.status === scope ||
+      (scope === 'findings' && ['issue', 'review'].includes(c.status)))
+    match.textContent = visible.length + ' of ' + checks.length + ' checks'
+    if (!visible.length) groups.append(el('p', 'No checks match this filter.'))
+    for (const c of visible) {
+      if (!byGroup.has(c.group)) byGroup.set(c.group, [])
+      byGroup.get(c.group).push(c)
+    }
+    for (const [category, items] of byGroup) {
+      const g = expandable('pf-group-' + groups.childElementCount, category)
+      g.open = scope !== 'all' || items.some(c => c.status === 'issue')
+      g.firstChild.insertBefore(el('span', formatNumber(items.length), 'pf-group-count'), g.firstChild.lastChild)
+      for (const c of items) {
+        const item = el('div', '', 'pf-check')
+        item.dataset.status = c.status
+        const title = el('strong', c.label)
+        const badge = el('span', checkNames[c.status] || 'Unclassified', 'pf-label pf-' + c.status)
+        title.prepend(badge, ' ')
+        const hits = c.count ? ' · ' + formatNumber(c.count) + (c.count === 1 ? ' occurrence' : ' occurrences') : ''
+        item.append(title, el('p', c.basis + ' · ' + c.id + hits, 'pf-source'))
+        if (c.note) item.append(el('p', c.note))
+        if (c.examples?.length) {
+          const list = el('ul')
+          for (const example of c.examples) list.append(el('li', example))
+          item.append(list)
+          if (c.examples.length < c.count) item.append(el('p', 'Selected examples shown.', 'pf-source'))
+        }
+        g.append(item)
+      }
+      groups.append(g)
+    }
+  }
+  filter.onchange = renderChecks
+  renderChecks()
+  panel.append(detail)
+  return panel
+}
+
+// User observations stay beside the scan, never in its checks or its counts.
+// The object is owned by this export. Reprocessing creates a new, blank record.
+function pacReview(report) {
+  const box = expandable('pac-review', 'Record PAC 3 results')
+  box.append(el('p', 'Optional. Run PAC 3 on this exact PDF. Copy its summary counts and expanded findings here. Compare causes and page locations, since PAC and the local checker count findings differently.'))
+  if (report.sha256) box.append(el('p', 'Output SHA-256 ' + report.sha256, 'pf-hash'))
+  const controls = el('div', '', 'pac-fields')
+  const fields = {}
+  for (const [key, title] of Object.entries({
+    version: 'PAC 3 version', failures: 'Failures', warnings: 'Warnings',
+    notes: 'Expanded findings, pages and manual fixes'
+  })) {
+    const label = el('label', title)
+    const field = el(key === 'notes' ? 'textarea' : 'input')
+    field.id = label.htmlFor = 'pac-' + key
+    field.autocomplete = 'off'
+    field.spellcheck = false
+    field.value = report.pac3Review?.[key] ?? ''
+    if (key === 'notes') {
+      field.rows = 4
+      label.className = 'pac-wide'
+    } else if (key !== 'version') {
+      field.inputMode = 'numeric'
+      field.maxLength = 12
+      field.pattern = '[0-9]*'
+    }
+    field.setAttribute('aria-describedby', 'pac-hint')
+    field.oninput = update
+    fields[key] = field
+    label.append(field)
+    controls.append(label)
+  }
+  const hint = el('p', 'User-entered observations are included in the next JSON or ZIP download. Save it before reprocessing, removing this file or closing the tab.')
+  hint.id = 'pac-hint'
+  const feedback = el('p', '', 'pac-feedback')
+  feedback.setAttribute('role', 'status')
+  function update() {
+    const record = { source: 'user-entered', sha256: report.sha256 || null }
+    let invalid = false
+    for (const [key, field] of Object.entries(fields)) {
+      const numeric = field.inputMode === 'numeric'
+      const valid = !numeric || /^[0-9]*$/.test(field.value)
+      field.setAttribute('aria-invalid', String(!valid))
+      invalid ||= !valid
+      record[key] = numeric ? (valid && field.value ? Number(field.value) : null) : field.value.trim()
+    }
+    const entered = record.version || record.notes || record.failures != null || record.warnings != null
+    if (entered) report.pac3Review = record
+    else delete report.pac3Review
+    feedback.classList.toggle('alert', invalid)
+    const msg = invalid ? 'Enter whole numbers for counts. Invalid counts are omitted from downloads.' :
+      entered ? 'Observations added to this report in memory.' : ''
+    if (feedback.textContent !== msg) feedback.textContent = msg
+  }
+  box.append(controls, hint, feedback)
+  update()
+  return box
+}
+
 function showResults(entry) {
   const results = byId('results')
   if (entry.error) {
@@ -379,7 +549,7 @@ function showResults(entry) {
   json.prepend(icon('download'))
   json.onclick = () => download(reportData(entry), stem(entry) + '-report.json', 'application/json')
   actions.append(pdf, json)
-  results.append(actions)
+  results.append(actions, preflightView(report), pacReview(report), el('h4', 'Changes to this copy'))
   const stats = el('dl')
   const labels = report.mode === 'strip' ? { existingTags: 'Existing tags', outputTags: 'Output tags' } : {
     existingTags: 'Existing tags analyzed', outputTags: 'Output tags', reusedTags: 'Tags reused',
@@ -392,6 +562,8 @@ function showResults(entry) {
     labels.existingTables = 'Original tables'
     labels.unassociatedInputRuns = 'Input text runs outside tags'
   }
+  if (report.staleAttributesRemoved) labels.staleAttributesRemoved = 'Stale attributes removed'
+  if (report.tagsWithAttributeRepairs) labels.tagsWithAttributeRepairs = 'Tags with attribute repairs'
   for (const [key, label] of Object.entries(labels)) {
     const row = el('div')
     row.append(el('dt', label), el('dd', formatNumber(report[key])))

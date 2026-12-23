@@ -16,11 +16,11 @@ stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/src" "$stage/test" "$stage/scripts" "$stage/docs"
 # Keep private or untracked inputs out even if someone added them locally.
-cp .gitignore LICENSE ARCHITECTURE.md PRIVACY.md README.md TESTING.md THIRD-PARTY.txt \
+cp .gitignore LICENSE ARCHITECTURE.md PREFLIGHT.md PRIVACY.md README.md TESTING.md THIRD-PARTY.txt \
    index.html package.json package-lock.json vite.config.js "$stage/"
-cp src/{core,document,engine,layout,streams,structure,ui,worker}.js src/style.css "$stage/src/"
-cp test/{browser.py,engine.test.js,fixtures.js,requirements.txt,validate.py} "$stage/test/"
-cp scripts/{create-pages.sh,offline.mjs,notices.mjs,publish-assets.mjs} "$stage/scripts/"
+cp src/{check,tables,glyphs,core,document,engine,layout,streams,structure,ui,worker}.js src/style.css "$stage/src/"
+cp test/{preflight.test.js,browser.py,engine.test.js,fixtures.js,requirements.txt,validate.py} "$stage/test/"
+cp scripts/{create-pages.sh,saxes-license.txt,offline.mjs,notices.mjs,publish-assets.mjs} "$stage/scripts/"
 cp -R dist/. "$stage/docs/"
 cd "$stage"
 if find . -iname '*.pdf' | grep -q .; then

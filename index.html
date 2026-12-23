@@ -55,7 +55,7 @@
   <main id="main" class="wrap">
     <div class="intro">
       <div class="title-row"><h1>PDF accessibility remediator</h1><span class="experiment"><svg class="icon"><use href="#flask"/></svg>Experimental</span></div>
-      <p>Repair or create accessibility tags for Highway Bridge Program reports.</p>
+      <p>Repair or create accessibility tags for Highway Bridge Program reports. Each export gets a local preflight check.</p>
     </div>
     <noscript>Enable JavaScript to process PDFs locally in this browser.</noscript>
     <p id="notice" class="notice" role="alert" hidden></p>
@@ -181,7 +181,7 @@
     <div class="dialog-title"><h2 id="privacy-title">Privacy and local processing</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
     <p>The web edition requests static app files from the site host. The standalone HTML edition bundles those files for offline use. No account is needed.</p>
     <p>Your PDFs, filenames, text and metadata stay on this device. All inspection, rendering, tagging and packaging run in the browser. The app has no analytics, external AI services, backend or document database.</p>
-    <p>Removing a file or closing this tab clears it from the workspace. Downloaded copies and reports remain on your device and may contain document details. Store and share them with care.</p>
+    <p>Removing a file or closing this tab clears it from the workspace. Downloaded copies and reports remain on your device and may contain document details, local findings and any PAC 3 notes you enter. Store and share them with care.</p>
     <p>This is an independent experiment. Use public test documents and follow your organization’s rules for handling files.</p>
   </dialog>
   <dialog id="guide" aria-labelledby="guide-title">
@@ -191,7 +191,9 @@
       <li><strong>Create a baseline.</strong> Open the original, choose Strip tags and download the copy. Verify the missing structure and record checker findings.</li>
       <li><strong>Test repair.</strong> In Acrobat Pro, disable cloud-based auto-tagging under Preferences → Accessibility. Once local processing is confirmed, auto-tag the baseline, save a separate copy and import it here. Choose Repair existing tags and download the PDF and change report.</li>
       <li><strong>Test full tagging.</strong> Import the same untagged baseline and choose Full auto-tagging. Keep both outputs for comparison.</li>
-      <li><strong>Compare.</strong> Run Acrobat’s Accessibility Checker and PAC 3 on each output. Record unresolved issues, processing time and time spent on manual fixes.</li>
+      <li><strong>Inspect the export.</strong> In Results, expand Local check details to see issues, cautions and examples. Choose All checks to see the scope and remaining manual work.</li>
+      <li><strong>Compare.</strong> Run Acrobat’s Accessibility Checker and PAC 3 on the exact downloaded PDF. Save the PAC summary and capture expanded warnings and errors in Results in Detail. Compare the locations and causes. The local checks and PAC 3 count different things.</li>
+      <li><strong>Keep the evidence.</strong> Enter your observations under Record PAC 3 results, including the version and time spent on manual fixes. Download the JSON or ZIP again before reprocessing or clearing files.</li>
     </ol>
     <p>Inspect the tag tree, single H1, reading order, links, row and column headers, empty cells, fiscal years, negative amounts, totals, narrative notes and contrast. Check every page against the original.</p>
     <p>The change report is a record of local processing. This app does not certify PDF/UA compliance or run Acrobat or PAC 3. Complete final metadata and identification in Acrobat only after verification.</p>

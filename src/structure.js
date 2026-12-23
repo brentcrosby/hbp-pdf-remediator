@@ -323,8 +323,60 @@ function markPage(doc, p, page, options, report) {
   p.node.set(N('Contents'), doc.context.register(doc.context.flateStream(b)))
   p.node.set(N('Tabs'), N('S'))
 }
-function setAttributes(ctx, n) {
-  const attrs = tagAttrs(ctx, n.d).filter((a) => !['Table', 'List'].includes(name(get(a, 'O'))))
+// A reused element ID does not mean the old row/column geometry survived.
+// Compare the actual cell order and both spans before rewriting attributes.
+function gridChanged(ctx, table) {
+  if (!table.old) return true
+  const rows = table.old.kids.flatMap((row) =>
+    ['THead', 'TBody', 'TFoot'].includes(row.role) ? row.kids : row.role === 'TR' ? [row] : []
+  )
+  return rows.length !== table.kids.length || table.kids.some((row, i) =>
+    row.old !== rows[i] ||
+    row.kids.length !== rows[i].kids.length ||
+    row.kids.some((cell, j) => {
+      if (!cell.old || cell.old !== rows[i].kids[j]) return true
+      const a = tableAttrs(ctx, cell.old.d)
+      return (value(a, 'ColSpan') ?? 1) !== (cell.colSpan ?? 1) ||
+        (value(a, 'RowSpan') ?? 1) !== (cell.rowSpan ?? 1)
+    })
+  )
+}
+function setAttributes(ctx, n, report) {
+  const attrs = []
+  const oldCell = ['TH', 'TD'].includes(n.old?.role)
+  const cell = ['TH', 'TD'].includes(n.role)
+  const replaced = oldCell && (!cell || n.parent?.parent?.changedGrid)
+  let removed = 0
+  for (const a of tagAttrs(ctx, n.d)) {
+    const owner = name(get(a, 'O'))
+    if (owner === 'Table' || owner === 'List') continue
+    const stale = []
+    if (owner === 'ADBE_Table') {
+      if (replaced) stale.push('ADBE_Confidence')
+      if (n.changedGrid) stale.push('ADBE_TableClass', 'ADBE_TableProcess')
+    }
+    if (owner === 'Layout' && replaced) {
+      stale.push('ADBE_BBox', 'ADBE_MinWidth')
+      // A retyped paragraph or list label cannot inherit cell-only layout.
+      // Preserve standard text and border styling, including valid LineHeight
+      // and BorderColor values rejected by some structure viewers.
+      if (!cell) stale.push('Width', 'Height', 'BlockAlign', 'InlineAlign', 'TBorderStyle', 'TPadding')
+    }
+    const present = stale.filter((k) => raw(a, k) !== undefined)
+    if (!present.length) {
+      attrs.push(a)
+      continue
+    }
+    // Attribute dictionaries may be shared with unrelated elements.
+    const kept = a.clone()
+    drop(kept, ...present)
+    removed += present.length
+    if (kept.keys().length > 1) attrs.push(kept)
+  }
+  if (removed) {
+    report.staleAttributesRemoved += removed
+    report.tagsWithAttributeRepairs++
+  }
   const table = { O: 'Table' }
   if (n.id) n.d.set(N('ID'), PDFString.of(n.id))
   if (n.rowSpan) table.RowSpan = n.rowSpan
@@ -392,6 +444,9 @@ export function writeStructure(doc, parsed, plan, tree, options, report) {
   const candidates = indexOld(parsed, tree, report)
   annotateLinks(doc, parsed, plan, tree, options, report)
   const { main, nodes, headings } = reconcile(doc, plan, tree, candidates, options, report)
+  report.staleAttributesRemoved = 0
+  report.tagsWithAttributeRepairs = 0
+  for (const n of nodes) if (n.role === 'Table') n.changedGrid = gridChanged(ctx, n)
   const root = tree.root || ctx.obj({ Type: 'StructTreeRoot' }),
     rootRef = ctx.getObjectRef(root) || ctx.register(root)
   const parents = [],
@@ -412,7 +467,7 @@ export function writeStructure(doc, parsed, plan, tree, options, report) {
     d.set(N('P'), n.parent?.ref || rootRef)
     if (n.id) ids.push([n.id, n.ref])
     if (n.items.length && n.items[0].page === n.items.at(-1).page) d.set(N('Pg'), pages[n.items[0].page].ref)
-    setAttributes(ctx, n)
+    setAttributes(ctx, n, report)
     const kids = []
     for (const k of n.kids) {
       if (k.role) kids.push(k.ref)

@@ -12,6 +12,8 @@ User files are read through the browser file API. PDF.js receives a private byte
 
 Original files remain untouched. The queue and output bytes are held in memory. There is no app-level persistent storage, localStorage, IndexedDB or service worker. Removing a document drops its queue entry. Close the tab to release the workspace. This is not a guaranteed secure memory wipe.
 
+Local preflight reads the original and exported bytes. When available, the browser computes the output SHA-256 locally to match the exported file to your checker run. Reports include findings and may contain excerpts. Optional PAC version, counts and typed notes are held in memory for that export and included in individual JSON reports and batch ZIPs. These fields are never sent to a checker, server or analytics service by the application. Save a local copy before processing again.
+
 Saved PDFs, JSON reports, downloaded ZIPs and browser download history can retain filenames or project details. Cloud-synced directories, extensions, OS backup features and a separate PDF checker are outside this app’s control. Use a local folder and disable Acrobat cloud-based auto-tagging before the separate Adobe trial. The app preserves existing destinations and document properties. It is not a redaction or sanitization tool. Treat unexpected inputs as untrusted.
 
 ## How to verify

@@ -13,7 +13,52 @@ import {
 } from './document.js'
 import { layout } from './layout.js'
 import { writeStructure, preserveStructure } from './structure.js'
+import { scan } from './check.js'
 export { inspect } from './document.js'
+
+// The remediator mutates a separate in-memory document. Always rescan the
+// original bytes and the serialized copy rather than trusting the repair plan.
+async function auditCopies(input, output, report, progress) {
+  const started = performance.now()
+  report.version = '0.2.0'
+  report.sha256 = null
+  report.pac3Executed = false
+  try {
+    const hash = await globalThis.crypto.subtle.digest('SHA-256', output)
+    report.sha256 = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
+  } catch {
+    report.warnings.push('This browser could not calculate a file fingerprint. Confirm you select the same export in PAC 3.')
+  }
+  for (const [field, bytes, description, fraction] of [
+    ['preflightBefore', input, 'input', 0.91],
+    ['preflight', output, 'export', 0.96]
+  ]) {
+    progress(fraction, 'Running local accessibility checks on the ' + description)
+    try {
+      report[field] = await scan(bytes)
+    } catch (error) {
+      report[field] = null
+      const reason = String(error?.message || 'Unsupported PDF features.').slice(0, 240)
+      report[field + 'Error'] = reason
+      report.warnings.push('Incomplete local checks on the ' + description + '. ' + reason)
+    }
+  }
+  if (report.preflight && report.preflightBefore) {
+    const before = new Map(report.preflightBefore.checks.map(c => [c.id, c]))
+    report.preflightChanges = []
+    for (const next of report.preflight.checks) {
+      const prev = before.get(next.id)
+      if (!prev || (prev.status === next.status && prev.count === next.count)) continue
+      // A check that no longer applies is distinct from a resolved failure.
+      report.preflightChanges.push({
+        id: next.id, group: next.group,
+        before: { status: prev.status, count: prev.count },
+        after: { status: next.status, count: next.count }
+      })
+    }
+  }
+  report.preflightTimeMs = Math.round(performance.now() - started)
+}
 const defaults = {
   mode: 'repair',
   template: 'auto',
@@ -252,8 +297,9 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
   }
   onProgress(0.76, 'Saving a new PDF copy')
   const out = await save(doc)
-  onProgress(0.9, 'Reopening and checking the export')
+  onProgress(0.84, 'Reopening and checking the export')
   await verify(out, doc, report, parsed, options)
+  await auditCopies(bytes, out, report, onProgress)
   report.timeMs = Math.round(performance.now() - start)
   onProgress(1, 'Export ready for review')
   return { bytes: out, report }
