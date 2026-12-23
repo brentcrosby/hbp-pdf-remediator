@@ -1,0 +1,260 @@
+import { readPage, get, decode } from './streams.js'
+import {
+  inspectTree,
+  metadata,
+  load,
+  preflight,
+  detect,
+  stripTags,
+  save,
+  annotations,
+  key,
+  value
+} from './document.js'
+import { layout } from './layout.js'
+import { writeStructure, preserveStructure } from './structure.js'
+export { inspect } from './document.js'
+const defaults = {
+  mode: 'repair',
+  template: 'auto',
+  running: true,
+  numbers: true,
+  decorative: true,
+  headings: true,
+  links: true,
+  tables: true,
+  summaries: true,
+  order: true,
+  metadata: true
+}
+function verifyPlan(plan, runs) {
+  const seen = new Set(),
+    ids = new Set(),
+    headers = []
+  function check(n) {
+    if (!n.role) {
+      if (seen.has(n)) throw Error('Duplicate text association detected.')
+      seen.add(n)
+      return
+    }
+    if (n.id) {
+      if (ids.has(n.id)) throw Error('Repeated header identifier.')
+      ids.add(n.id)
+    }
+    if (n.headers) headers.push(...n.headers)
+    if (n.role === 'Table') {
+      const width = n.kids[0].kids.length
+      const spans = Array(width).fill(0)
+      for (const row of n.kids) {
+        let c = 0
+        for (const cell of row.kids) {
+          while (spans[c]) c++
+          for (let i = 0; i < (cell.colSpan || 1); i++, c++) {
+            if (spans[c] || c >= width) throw Error('Table spans overlap.')
+            spans[c] = cell.rowSpan || 1
+          }
+        }
+        if (spans.includes(0)) throw Error('Missing logical table cells.')
+        spans.forEach((s, i) => (spans[i] = s - 1))
+      }
+      if (spans.some(Boolean)) throw Error('Row span extends beyond table.')
+    }
+    n.kids.forEach(check)
+  }
+  plan.forEach(check)
+  if (headers.some((x) => !ids.has(x)) || seen.size !== runs.length || !runs.every((t) => seen.has(t)))
+    throw Error('Unmatched text or header associations. Export stopped.')
+}
+async function verify(bytes, doc, report, parsed, options) {
+  const result = await load(bytes),
+    tree = inspectTree(result),
+    strip = report.mode === 'strip'
+  if (result.getPageCount() !== doc.getPageCount()) throw Error('Page count changed.')
+  if (strip) {
+    if (tree.root || get(result.catalog, 'MarkInfo') || tree.nodes.length)
+      throw Error('Tag removal could not be confirmed.')
+  } else if (report.limited) {
+    if (tree.nodes.length !== report.outputTags || tree.nodes.filter((n) => n.role === 'H1').length !== 1)
+      throw Error('Unexpected change to the preserved tree.')
+    if (Object.values(tree.problems).some(Boolean))
+      report.warnings.push(
+        'Existing structural errors remain. Check the original parent tree and references.'
+      )
+  } else if (
+    tree.nodes.length !== report.outputTags ||
+    Object.values(tree.problems).some(Boolean) ||
+    tree.nodes.filter((n) => n.role === 'H1').length !== 1
+  )
+    throw Error('The exported structure failed a reference or heading check.')
+  if (!strip && !report.limited) {
+    let previous = 0
+    for (const n of tree.nodes) {
+      if (!/^H[1-6]$/.test(n.role)) continue
+      const level = Number(n.role[1])
+      if (level > previous + 1)
+        throw Error(
+          'Heading order would skip a level. Enable heading and reading order corrections or review this layout manually.'
+        )
+      previous = level
+    }
+  }
+  const meta = get(result.catalog, 'Metadata')
+  if (meta && /pdfuaid:part/i.test(decode(meta))) throw Error('Existing PDF/UA claim still present.')
+  const ids = new Set()
+  for (const [i, p] of result.getPages().entries()) {
+    const q = doc.getPage(i)
+    if (
+      p.getWidth() !== q.getWidth() ||
+      p.getHeight() !== q.getHeight() ||
+      annotations(p).length !== annotations(q).length
+    )
+      throw Error('Page or annotation count mismatch.')
+    if (report.limited) continue
+    if (strip) {
+      if (
+        value(p.node, 'StructParents') != null ||
+        annotations(p).some((a) => value(a.dict, 'StructParent') != null)
+      )
+        throw Error('Stale structural parent.')
+      const check = readPage(p, i, true)
+      if (check.markedCount) throw Error('Obsolete marked content was retained.')
+    } else {
+      const reread = readPage(p, i)
+      if (reread.runs.length !== parsed[i].runs.length || reread.paint.length !== parsed[i].paint.length)
+        throw Error('Content operation count mismatch.')
+      for (const [j, t] of reread.runs.entries()) {
+        const src = parsed[i].runs[j]
+        if (src.text !== t.text || Math.abs(src.x - t.x) > 0.01 || Math.abs(src.y - t.y) > 0.01)
+          throw Error('Text or position changed on page ' + (i + 1))
+        if (
+          src.group.art
+            ? t.old != null
+            : t.old !== src.group.id || tree.byMC.get(key(i, t.old))?.ref !== src.owner.ref
+        )
+          throw Error('Content mapping mismatch.')
+        if (t.old != null) ids.add(key(i, t.old))
+      }
+      if (options.links && annotations(p).some((a) => tree.ann.get(String(a.ref))?.role !== 'Link'))
+        throw Error('Missing link reference.')
+    }
+  }
+  if (!strip && !report.limited && ids.size !== tree.byMC.size)
+    throw Error('Orphaned marked-content references.')
+}
+export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
+  const start = performance.now(),
+    options = { ...defaults, ...opts },
+    mode = options.mode,
+    strip = mode === 'strip'
+  if (!['strip', 'repair', 'full'].includes(mode)) throw Error('Unknown processing mode.')
+  onProgress(0.02, 'Inspecting the original PDF')
+  const doc = await load(bytes),
+    tree = inspectTree(doc)
+  preflight(doc, strip)
+  if (mode === 'repair' && !tree.root)
+    throw Error('No existing tag tree. Auto-tag a copy in Acrobat or select Full Auto-Tagging.')
+  if (mode === 'full' && tree.root)
+    throw Error('This file is already tagged. Use Repair or supply a separate untagged copy.')
+  const parsed = []
+  for (const [i, p] of doc.getPages().entries()) {
+    onProgress(
+      0.05 + (0.35 * i) / doc.getPageCount(),
+      'Reading page ' + (i + 1) + ' of ' + doc.getPageCount()
+    )
+    try {
+      parsed.push(readPage(p, i, strip))
+    } catch (e) {
+      throw Error('Page ' + (i + 1) + ' — ' + e.message)
+    }
+  }
+  let format = 'unknown'
+  try {
+    format = detect(strip ? readPage(doc.getPage(0), 0).runs : parsed[0].runs)
+  } catch {
+    /* unknown allowed for strip */
+  }
+  const report = {
+    format,
+    mode,
+    pages: parsed.length,
+    existingTags: tree.nodes.length,
+    outputTags: 0,
+    existingTables: tree.nodes.filter((n) => n.role === 'Table').length,
+    headingChanges: 0,
+    h1: 0,
+    artifacts: 0,
+    tables: 0,
+    emptyCells: 0,
+    scopes: 0,
+    summaries: 0,
+    links: 0,
+    reusedTags: 0,
+    retypedTags: 0,
+    inputTreeIssues: tree.problems,
+    retainedMCIDs: 0,
+    unassociatedInputRuns: 0,
+    warnings: [],
+    manual: [],
+    options
+  }
+  if (strip) {
+    onProgress(0.5, 'Removing structural associations')
+    stripTags(doc, parsed)
+    report.manual.push('Untagged test baseline only. Never distribute this copy as an accessible report.')
+  } else {
+    if (options.template !== 'auto' && options.template !== format)
+      throw Error('The selected template conflicts with the cover text. Check the original report.')
+    if (format === 'unknown') throw Error('Unrecognized HBP cover. No template-based changes were made.')
+    if (!options.tables && mode === 'full')
+      throw Error('Full auto-tagging requires table reconstruction to preserve financial semantics.')
+    const disabled = Object.keys(options).filter((k) => options[k] === false)
+    if (disabled.length)
+      report.warnings.push(
+        'Disabled options need separate review — ' +
+          disabled.join(', ') +
+          '. The single H1 requirement and removal of PDF/UA claims apply to all exports.'
+      )
+    onProgress(0.43, 'Matching fiscal columns and reading order')
+    const runs = parsed.map((p) => p.runs)
+    const plan = layout(runs, format, options, report.warnings)
+    if (!plan.some((t) => t.role === 'Table')) throw Error('No supported HBP financial table was recognized.')
+    verifyPlan(plan, runs.flat())
+    onProgress(0.53, 'Associating page content and annotations')
+    const title = (options.tables ? writeStructure : preserveStructure)(
+      doc,
+      parsed,
+      plan,
+      tree,
+      options,
+      report
+    )
+    metadata(doc, options.metadata ? title : null)
+    if (!report.limited && mode === 'repair') {
+      report.amountRunsRecovered = runs
+        .flat()
+        .filter(
+          (t) =>
+            t.page > 0 &&
+            /^[-+−]?\d{1,3}(?:,\d{3})+$/.test(t.text.trim()) &&
+            !tree.byMC.has(key(t.page, t.old)) &&
+            t.owner.role !== 'Artifact'
+        ).length
+    }
+    if (runs.some((page) => page.some((t) => t.invisible)))
+      report.manual.push(
+        'Compare the OCR layer with the page images, especially IDs, punctuation, signs, totals and links. No OCR text was replaced.'
+      )
+    report.manual.push(
+      'Review reading order, headings, lists, contrast, link labels and keyboard navigation.',
+      'Confirm each financial row against its source and fiscal year, including empty cells and negative values.',
+      'Run Acrobat Accessibility Checker and PAC 3. No PDF/UA identification was asserted. Complete identification in Acrobat only after review, then retest.'
+    )
+  }
+  onProgress(0.76, 'Saving a new PDF copy')
+  const out = await save(doc)
+  onProgress(0.9, 'Reopening and checking the export')
+  await verify(out, doc, report, parsed, options)
+  report.timeMs = Math.round(performance.now() - start)
+  onProgress(1, 'Export ready for review')
+  return { bytes: out, report }
+}
