@@ -1,10 +1,10 @@
 # Local preflight and PAC 3 comparison
 
-Version 0.2.0 · December 23, 2026
+Version 0.3.0 · December 23, 2026
 
 [Open HBP Remediator](https://brentcrosby.github.io/hbp-pdf-remediator/). Process a public test report, select its **Results** and open **Local check details**. Filter by issues, cautions, manual checks, untested items or all checks. The comparison counts affected checks once each. Detail rows show occurrence counts and a bounded set of examples. The initial comparison includes the input's existing defects. The detail list describes the export. Download **Report (.json)** to see both lists and changes by check ID.
 
-The app reads the input and saved PDF independently of the planned edits. The checker and writer share the underlying PDF readers, so common parsing errors are possible. There is no PAC binary, service, proprietary code or certification in this app. A comparison is only available when both scans complete. Removing a PDF/UA claim during export can introduce a metadata issue even when the structure improves. Stripped copies deliberately trigger tagging issues.
+The app reads the input and saved PDF independently of the planned edits. The checker and writer share the underlying PDF readers, so common parsing errors are possible. There is no PAC binary, service, proprietary code or certification in this app. A comparison is only available when both scans complete. Each export starts without inherited PDF/UA claims. After local validation, eligible Repair and Full downloads receive a new PDF/UA-1 identifier automatically. If withheld, a metadata issue can remain even when the structure improves. See the [eligibility rules](ARCHITECTURE.md#automatic-pdfua-1-identification). Stripped copies deliberately trigger tagging issues.
 
 ## Why the tests are organized this way
 
@@ -32,10 +32,14 @@ The independent tests group related conditions, add HBP-specific checks and incl
 | Structure Tree | Parent pointers, MCID reachability, ID and ParentTree consistency, OBJR ownership, selected retained private attributes. Exotic object hierarchies require separate inspection. |
 | Role Mapping | Checks mapping termination, loops, custom roles and remapped standard roles. Confirm semantic appropriateness by hand. |
 | Alternate Descriptions | Figure Alt or ActualText, and a separate link Contents test even if the owner's Alt exists. |
-| Metadata | UTF-8 catalog XML parsed by namespace for title and PDF/UA-1 part identification. No claim is added. |
+| Metadata | UTF-8 catalog XML parsed by namespace for title and PDF/UA-1 part identification. The final scan checks the identifier in the downloaded file. |
 | Document Settings | MarkInfo, Suspects, DisplayDocTitle, Tabs on annotated pages, layer settings and bookmark heuristics. Encrypted inputs fail to open. |
 
 The grid algorithm expands positive RowSpan and ColSpan values, checks row occupancy, validates local header IDs on TH and TD, then follows explicit references or infers left and top headings for ordinary grids. A TH with no path to any TD is distinct from a heading applying to other headings that in turn describe data. Both situations merit review. Complex scopes, nonstandard ordering or unsupported fonts may need manual interpretation. On recognized financial grids the checker compares each supported whole-dollar text run with the printed column centers. It counts zeroes and signed amounts. For Phase Funding Details it also checks the exact combination of project, phase, source and year headings, including spanning history notes and total pairs. A valid header ID can still refer to the wrong record. The totals heuristic covers recognized whole-dollar summary rows. Never alter a financial figure merely to remove an alert.
+
+## Identification in the report
+
+The `pdfUa1` record reports `included`, `withheld`, `disabled` or `stripped`, the reason and any blocking check IDs. `identified` records whether this export contains the identifier. No status asserts that a human or desktop checker approved the PDF. Keep the original PDF and check the exact saved copy.
 
 ## Calibrate against the installed checker
 

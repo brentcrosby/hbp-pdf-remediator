@@ -166,6 +166,12 @@ dialog h2 { font-size: 20px; }
 #results dl div { display: flex; gap: 6px; align-items: baseline; justify-content: space-between; border-bottom: 1px solid #e4eaf2; padding: 7px 0; }
 #results dd { font-weight: 650; color: var(--ink); }
 #results .verification { margin-top: 16px; padding: 11px 13px; border-radius: 8px; background: #f3f6fb; }
+#ua-hint { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
+.ua-status { border-left: 3px solid #8397b5; background: #f4f7fb; padding: 10px 13px; margin-top: 12px; border-radius: 4px; }
+.ua-status strong { color: var(--ink); }
+.ua-status p { margin: 3px 0 0; }
+.ua-status[data-status="included"] { border-color: #3466d6; background: #eff5ff; }
+.ua-status[data-status="withheld"] { border-color: #be771c; background: #fff6e8; color: #77420b; }
 /* Local output checks and optional desktop observations */
 #preflight { padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
 #preflight h4 { margin: 0 0 8px; }

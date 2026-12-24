@@ -163,7 +163,7 @@ export async function inspect(bytes) {
   const tree = inspectTree(doc)
   return { format, tagged: !!tree.root, tags: tree.nodes.length, pages: doc.getPageCount() }
 }
-// Remove identification from every export. A previous assertion cannot be carried
+// Remove inherited identification before validation. A previous assertion cannot be carried
 // forward to a newly modified file. Preserve unrelated XMP properties when possible.
 export function metadata(doc, title) {
   const c = doc.catalog,

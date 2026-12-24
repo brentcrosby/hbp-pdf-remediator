@@ -40,22 +40,22 @@ python test/validate.py "$D/baseline.pdf" "$D/full.pdf" full --pdfium --vera "$V
 python test/validate.py "$D/original.pdf" "$D/published-repair.pdf" repair --pdfium --vera "$VERA" > "$D/control.json"
 ```
 
-Skip the B command until Adobe input exists. Also compare B against A to identify any changes introduced by Acrobat. Inspect **both** `regressionPass` and `veraPDF.failures`. Exit status reflects project checks. A passing regression suite can coexist with unresolved PDF/UA issues. Run these checks **before** manual finalization because exported files must carry no PDF/UA claim.
+Skip the B command until Adobe input exists. Also compare B against A to identify any changes introduced by Acrobat. Inspect **both** `regressionPass` and `veraPDF.failures`. Exit status reflects project checks. A passing regression suite can coexist with unresolved PDF/UA issues. Use `--expect-ua yes` for an identified output and `--expect-ua no` for a withheld or stripped one. With `--expect-ua yes --vera`, a machine validation failure also fails the regression run. The default auto setting verifies any identifier it finds. Strip always forbids identification.
 
-## Local preflight in version 0.2
+## Local preflight in version 0.3
 
-See [coverage and calibration](PREFLIGHT.md). After running the installed PAC 3, use **Results → Record PAC 3 results** on the exact export and download its JSON. Keep the official report separately. Metadata identification is deliberately absent from exports, including repairs to a file that already carried an identification.
+See [coverage and calibration](PREFLIGHT.md). After running the installed PAC 3, use **Results → Record PAC 3 results** on the exact export and download its JSON. Keep the official report separately. Check whether the normal download includes a PDF/UA-1 identifier. The application reports this separately from the manual PAC 3 observations.
 
 Each sample returned 88 local entries in 11 groups. Counts below show affected checks. They include project requirements and are independent of checker failure counts. Manual, untested and inapplicable checks are tracked separately.
 
 | File | Issues | Cautions | Manual | Untested |
 | --- | ---: | ---: | ---: | ---: |
 | Lump Sum Backup original | 0 | 6 | 4 | 5 |
-| Lump Sum Backup repair or full | 1 | 4 | 4 | 4 |
+| Lump Sum Backup repair or full | 0 | 4 | 4 | 4 |
 | Line Item original | 8 | 10 | 4 | 3 |
 | Line Item repair or full | 2 | 2 | 4 | 3 |
 
-The initial Lump Sum grid is a useful example of why the review step matters. Automatic checks found no hard issue on the input, despite many visible tables being outside recognizable tagged grids. Its repaired and full copies have 147 tables. The one new issue concerns the removed PDF/UA declaration. Review the possible OCR discrepancy in the printed link, totals, bookmark volume and headers that apply through other headers. Check the same indirect header relationships in Line Item, plus the character on page 6.
+The initial Lump Sum grid is a useful example of why the review step matters. Automatic checks found no hard issue on the input, despite many visible tables being outside recognizable tagged grids. Its repaired and full copies have 147 tables. Each has one freshly verified identification in XMP. Review the possible OCR discrepancy in the printed link, totals, bookmark volume and headers that apply through other headers. Check the same indirect header relationships in Line Item, plus the character on page 6.
 
 The independent validator followed 3,600 explicit header references per tagged Line Item output. Of these, 400 originate on TH cells and 3,200 on TD cells. It checked 40 history records, spanning notes and total pairs. The browser checked fiscal positions for 1,002 and 194 amounts respectively. The synthetic tests include a wrong-year reference to another valid header, a misassigned note and a horizontally shifted figure.
 
@@ -70,10 +70,10 @@ The development run used veraPDF 1.30.4. Each cell below gives **failed rules / 
 | Published original | 0 / 0 | 2 / 7 |
 | A · Stripped | 6 / 6,686 | 7 / 1,157 |
 | B · Fresh Acrobat tags then repair | Pending | Pending |
-| C · Full auto-tagging | 1 / 1 | 2 / 2 |
-| Published original then repair | 1 / 1 | 2 / 2 |
+| C · Full auto-tagging | 0 / 0 | 2 / 2 |
+| Published original then repair | 0 / 0 | 2 / 2 |
 
-A intentionally removes tagging. Both tagged paths tested lack PDF/UA identification by design. Line Item also retains an original `.notdef` glyph on page 6. The original Lump Sum file passed veraPDF despite having only five Table elements. Automated checks cannot establish whether all visible data has the right semantics.
+A intentionally removes tagging. Both tagged Lump Sum outputs passed all 106 machine rules. The Line Item files retain an original `.notdef` glyph on page 6, so the app withheld their PDF/UA identification. This accounts for the other failed check. The original Lump Sum file passed veraPDF despite having only five Table elements. Automated checks cannot establish whether all visible data has the right semantics.
 
 All six app exports passed the project checks. Across 120 exported pages, MuPDF and PDFium each produced identical pixels to the original at 96 dpi. Extracted text, non-markup drawing and text operands, dimensions, font resources and link targets were preserved. Both tagged paths tested yielded these **final totals**. The app's change counts may be lower when existing elements survive.
 
@@ -99,7 +99,7 @@ Run [Acrobat's checker](https://helpx.adobe.com/acrobat/desktop/make-pdfs-access
 
 For each B/C pair, record remaining failures by checker and category, wrong or missing cells, headings, links, reading-order issues, visual differences, auto-tagging time, app processing time and hands-on correction minutes. Prefer the method that preserves all content and yields correct associations with the least verified manual work. No timing advantage for genuine Adobe repair has been established.
 
-**Finalize on a separate copy.** Resolve outstanding semantic, OCR and encoding problems. Verify metadata and bookmark quality. Only add PDF/UA-1 identification in Acrobat once the document warrants that claim. Rerun Acrobat, PAC 3, human checks and `verapdf --flavour ua1 final.pdf`. Keep the final reports with the reviewed PDF.
+**Finalize on a separate copy.** Resolve outstanding semantic, OCR and encoding problems. Verify metadata and bookmark quality. Verify the identification on the final copy. An eligible export already has the identifier. If withheld, resolve the underlying issue before making a conformance claim. Rerun Acrobat, PAC 3, human checks and `verapdf --flavour ua1 final.pdf`. Keep the final reports with the reviewed PDF.
 
 ## Browser checks and measured processing times
 
@@ -114,12 +114,12 @@ npm run offline
 python test/browser.py --offline ../HBP-Remediator.html --originals ../lump.pdf ../line.pdf
 ~~~
 
-A single offline Chromium run on the development machine gave the following worker times, including reopening the export and running both preflight scans. These are observations on these editions. They exclude preview, queue time, Acrobat processing, downloading and manual review.
+An offline Chromium run with other tests running concurrently gave the following worker times, including reopening the export and checking the final identifier where applicable. These are observations on these editions. They exclude preview, queue time, Acrobat processing, downloading and manual review.
 
 | Mode | Lump Sum Backup | Line Item |
 | --- | ---: | ---: |
-| Strip | 1.59 s | 1.30 s |
-| Published-file repair | 3.26 s | 1.70 s |
-| Full from stripped | 2.79 s | 1.01 s |
+| Strip | 2.32 s | 3.32 s |
+| Published-file repair | 10.59 s | 3.37 s |
+| Full from stripped | 12.86 s | 1.59 s |
 
-All 34 Node tests passed. The browser suite exercised the locally served build in Chromium and the standalone build in Chromium and Playwright WebKit. An offline Chromium session produced all six test exports. Browser tests checked the file fingerprints, preflight filters and downloads. Synthetic fixtures also exercised the separate observation fields and batch isolation. The tested Chromium interface states had no detected axe-core violations. WebKit on Linux provides additional browser coverage. Native Safari, Edge, desktop screen readers and actual Adobe auto-tags still need field testing. Output PDF semantics must be checked separately from the web interface.
+All 38 Node tests passed. The browser suite exercised the self-contained Pages build in Chromium and Playwright WebKit. An offline Chromium session produced all six test exports. Browser tests checked the file fingerprints, preflight filters and downloads. Synthetic fixtures also exercised the separate observation fields and batch isolation. The tested Chromium interface states had no detected axe-core violations. WebKit on Linux provides additional browser coverage. Native Safari, Edge, desktop screen readers and actual Adobe auto-tags still need field testing. Output PDF semantics must be checked separately from the web interface.

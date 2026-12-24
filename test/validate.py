@@ -1,8 +1,11 @@
 """Independent regression checks for the two HBP layouts, run entirely locally.
 
-Usage: python test/validate.py original.pdf export.pdf full [--pdfium] [--vera /path/to/verapdf]
-Exit 1 indicates a failed project invariant. The optional veraPDF profile is
-reported separately because e.g. PDF/UA identification is intentionally omitted.
+Usage: python test/validate.py original.pdf export.pdf full [--expect-ua yes|no|auto]
+       [--pdfium] [--vera /path/to/verapdf]
+Exit 1 indicates a failed project invariant. Auto accepts a valid PDF/UA-1
+identifier or no identifier. Strip always forbids one. With --expect-ua yes
+and --vera, the PDF/UA-1 machine profile must also pass. Human review remains
+necessary independently of the metadata and machine checks.
 No PDF content or file names are written to the JSON report.
 
 This is a regression suite for the supplied HBP samples at default settings.
@@ -17,6 +20,8 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from graphlib import CycleError, TopologicalSorter
+from xml.dom import minidom
+from xml.parsers.expat import ExpatError
 
 import pymupdf
 from pypdf import PdfReader
@@ -384,14 +389,82 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
             counts["amountsInCells"] += 1
 
 
+UA_NS = "http://www.aiim.org/pdfua/ns/id/"
+RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+
+
+def ua_identification(catalog, strip, expected, check, counts):
+    """Check both XML spellings of a simple XMP property. Keep the actual
+    prefix as well as the resolved URI, since PDF/UA-1 requires both.
+    An unused xmlns declaration after removing an identifier is harmless.
+    """
+    result = {"expected": expected, "present": None, "part": None, "valid": None}
+    counts["uaPartEntries"] = 0
+    errors = set()
+    if "/Metadata" in catalog:
+        meta = catalog["/Metadata"]
+        if (not hasattr(meta, "get_data") or meta.get("/Type") != "/Metadata"
+                or meta.get("/Subtype") != "/XML"):
+            check(False, "Invalid catalog Metadata stream")
+            result["valid"] = False
+            return result
+        try:
+            xml = meta.get_data().decode("utf-8-sig")
+            if "<!DOCTYPE" in xml or "<!ENTITY" in xml or "\x00" in xml:
+                raise ValueError("Unsupported XMP encoding or declaration")
+            dom = minidom.parseString(xml)
+        except (ValueError, ExpatError, RecursionError):
+            check(False, "Invalid or unsupported XMP packet")
+            result["valid"] = False
+            return result
+        with dom:
+            rdf = dom.getElementsByTagNameNS(RDF_NS, "RDF")
+            for elem in dom.getElementsByTagName("*"):
+                for prop in [elem, *elem.attributes.values()]:
+                    prefix = prop.prefix or ""
+                    uri = prop.namespaceURI or ""
+                    if prefix.lower() != "pdfuaid" and "/pdfua/ns/id" not in uri.lower():
+                        continue
+                    if prefix != "pdfuaid" or uri != UA_NS:
+                        errors.add("Invalid PDF/UA namespace or prefix")
+                    if prop.localName != "part":
+                        errors.add("Unexpected PDF/UA metadata property for PDF/UA-1")
+                        continue
+                    counts["uaPartEntries"] += 1
+                    if prop is elem:
+                        owner = elem.parentNode
+                        if (any(a.namespaceURI != minidom.XMLNS_NAMESPACE for a in elem.attributes.values())
+                                or any(n.nodeType == n.ELEMENT_NODE for n in elem.childNodes)):
+                            errors.add("PDF/UA part must be a simple integer")
+                        value = "".join(n.data for n in elem.childNodes
+                                        if n.nodeType in {n.TEXT_NODE, n.CDATA_SECTION_NODE})
+                    else:
+                        owner, value = elem, prop.value
+                    if value.strip() != "1":
+                        errors.add("Expected PDF/UA part 1")
+                    if (len(rdf) != 1 or owner.parentNode is not rdf[0]
+                            or owner.namespaceURI != RDF_NS or owner.localName != "Description"
+                            or owner.getAttributeNS(RDF_NS, "about")):
+                        errors.add("PDF/UA part outside the document RDF Description")
+    n = counts["uaPartEntries"]
+    if n > 1:
+        errors.add("Duplicate PDF/UA part declarations")
+    result["present"] = bool(n)
+    if n or errors:
+        result["valid"] = not errors
+    if n == 1 and not errors:
+        result["part"] = 1
+    for error in sorted(errors):
+        check(False, error)
+    if strip or expected == "no":
+        check(not n, "Unexpected PDF/UA identification")
+    if expected == "yes":
+        check(result["part"] == 1, "Required PDF/UA-1 identification absent or invalid")
+    return result
+
+
 def structural(doc, strip, check, counts):
     catalog = doc.root_object
-    if "/Metadata" in catalog:
-        xmp = ET.fromstring(catalog["/Metadata"].get_data())
-        for elem in xmp.iter():
-            for name in [elem.tag, *elem.attrib]:
-                check(not ("/pdfua/ns/id/" in name and name.endswith("}part")),
-                      "XMP asserts a PDF/UA part")
     mark = flag(get(catalog.get("/MarkInfo", {})).get("/Marked"))
     check(mark != strip, "MarkInfo/Marked disagrees with mode")
     check(("/StructTreeRoot" in catalog) != strip, "Unexpected structure tree state")
@@ -592,8 +665,11 @@ def main():
     parser.add_argument("--dpi", type=int, default=96)
     parser.add_argument("--pdfium", action="store_true", help="Also compare PDFium page pixels")
     parser.add_argument("--vera", help="Optional local veraPDF CLI executable")
+    parser.add_argument("--expect-ua", choices=["yes", "no", "auto"], default="auto",
+                        help="Require a valid PDF/UA-1 identifier, forbid it, or inspect automatically")
     args = parser.parse_args()
     issues, counts = Counter(), Counter()
+    identification = None
 
     def check(ok, issue):
         if not ok:
@@ -601,6 +677,8 @@ def main():
 
     try:
         doc = compare(args.original, args.output, args.dpi, check, counts)
+        identification = ua_identification(doc.root_object, args.mode == "strip",
+                                           args.expect_ua, check, counts)
         if args.pdfium:
             pdfium_compare(args.original, args.output, args.dpi, check, counts)
         structural(doc, args.mode == "strip", check, counts)
@@ -609,9 +687,16 @@ def main():
         if __debug__:
             import traceback
             traceback.print_exc(file=sys.stderr)
-    result = {"mode": args.mode, "dpi": args.dpi, "counts": counts, "issues": issues}
+    result = {"mode": args.mode, "dpi": args.dpi, "counts": counts, "issues": issues,
+              "pdfUaIdentification": identification}
     if args.vera:
-        result["veraPDF"] = vera(args.vera, args.output)
+        try:
+            result["veraPDF"] = vera(args.vera, args.output)
+            if args.expect_ua == "yes":
+                check(result["veraPDF"]["isCompliant"], "veraPDF PDF/UA-1 machine checks failed")
+        except (OSError, ET.ParseError, ValueError, AttributeError) as exc:
+            result["veraPDF"] = None
+            check(False, f"veraPDF checks incomplete ({type(exc).__name__})")
     result["regressionPass"] = not issues
     print(json.dumps(result, indent=2))
     return int(bool(issues))

@@ -69,6 +69,8 @@ export async function scan(input) {
       spanningCells: 0,
       amountRuns: 0,
       textShows: 0,
+      visibleTextShows: 0,
+      labelledOcrUrlDifferences: 0,
       ocrRuns: 0,
       markedIds: 0,
       annotations: 0,
@@ -165,10 +167,10 @@ export async function scan(input) {
     'PDF/UA-1 identification in XMP',
     '06-002',
     xml?.part.trim() === '1',
-    'Missing or different pdfuaid:part. The remediator deliberately omits this claim.',
+    'The PDF has no readable PDF/UA-1 identification.',
     x && !xml ? 'untested' : true,
     'issue',
-    'Only declare conformance after verification.',
+    'An identifier alone does not establish accessibility. Verify semantics and run external checks.',
   )
   test(
     meta,
@@ -705,6 +707,7 @@ export async function scan(input) {
           if (!seq.some((m) => m.art) && !node) uncovered(where + ' · ' + op)
           if (!equal.has(op)) continue
           stats.textShows++
+          if (mode !== 3) stats.visibleTextShows++
           if (!bt) balance(where + ' · text outside BT')
           if (!seq.some((m) => m.art || m.lng) && !(node?.language || dl)) catalogLang(where)
           if (!font) {
@@ -979,6 +982,11 @@ export async function scan(input) {
           .join('')
           .replace(/\s/g, '')
       if (url && /^https?:\/\//i.test(printed) && url !== printed) {
+        // Only tolerate a narrow OCR ambiguity with an independent link label.
+        const ocrKey = s => s.replace(/[1Il]/g, 'l')
+        if (items.every(t => t.invisible) && ocrKey(printed) === ocrKey(url) &&
+            desc && desc !== printed && str(get(tag?.owner?.d, 'Alt')) === desc)
+          stats.labelledOcrUrlDifferences++
         let j = 0
         while (j < url.length && url[j] === printed[j]) j++
         address(
@@ -1041,7 +1049,7 @@ export async function scan(input) {
   )
   checks.sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group))
   return {
-    version: '0.2.0',
+    version: '0.3.0',
     pac3Executed: false,
     tool: 'HBP independent preflight',
     format,

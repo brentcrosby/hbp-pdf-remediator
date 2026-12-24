@@ -23,6 +23,16 @@ Alternatives considered included [qpdf](https://github.com/qpdf/qpdf) compiled t
 
 When a matching cell is reused in a reconstructed grid, inherited private geometry and recognition estimates can describe its old position. Repair copies affected dictionaries before removing specific obsolete estimates. It preserves compatible presentation attributes such as line height and border colors and leaves shared dictionaries intact. It also removes cell-only attributes after a change to a non-cell role. An unchanged grid keeps its original estimates. The report counts the removed fields. This process does not change text or drawing operators.
 
+## Automatic PDF/UA-1 identification
+
+The regular Repair and Full pipelines use `src/ua.js`. All nine settings must be on, including metadata. Each file is evaluated independently. The app removes inherited claims before validating the new structure, checks both scans completed and compares the planned and serialized tag, table, page, H1 and link counts. Content coverage, heading and table hierarchy, header associations, fiscal positions, language, links, XMP title, relevant fonts and other local technical checks must be clear. Only the missing identifier itself is expected at this stage.
+
+A blocking issue, unsupported applicable analysis or most cautions prevent identification. Remaining diagnostics for human review can include an unusually large outline, indirect header paths that reach data cells, one-dollar differences between displayed figures and totals, and an OCR-only 1/l/I ambiguity when both accessible link descriptions agree independently of OCR. Amounts and links stay unchanged. General parser validation, exhaustive font checks and features outside the HBP scope remain external. The limited glyph test is inapplicable to fully invisible OCR. Partial coverage of visible text blocks the identifier.
+
+The writer finds one RDF container using namespace-aware XML parsing and adds one document-level `pdfuaid:part` equal to 1 in the standard XMP namespace. Existing PDF/A identification requires separate review. The new PDF stays in memory until the engine reopens it, verifies a single well-formed identifier, repeats the structure and content checks and confirms all other preflight outcomes are unchanged. If this step fails the engine returns the earlier verified copy without an identifier. A failed mandatory integrity check still stops export. The fingerprint and comparison always describe the actual download.
+
+An identifier expresses a [conformance claim](https://pdfa.org/future-proofing-xmp-identification-schema/). The app does not run veraPDF, PAC or Acrobat. Review the output before release, including OCR, contrast, reading order and appropriate table semantics. The developer suite runs a separate validator on the exported samples.
+
 ## Template observations
 
 Both published editions measure 792 × 612 points. All measurements below use a top-left origin and text baselines. The cover title is near 88 pt from the top and running titles are near 28 pt. District and county context occurs near 72 pt. Report labels are near 88 pt and footers are below 579 pt. Matching includes labels and context, not just coordinates.

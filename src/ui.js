@@ -32,7 +32,7 @@ const options = {
   tables: 'Reconstruct tables',
   summaries: 'Add table summaries',
   order: 'Correct reading order',
-  metadata: 'Update document metadata'
+  metadata: 'Update metadata and include PDF/UA-1 when eligible'
 }
 
 const queue = []
@@ -136,11 +136,13 @@ function refresh() {
     }
     let output = ''
     if (entry.output) {
-      const { mode, preflight } = entry.output.report
+      const { mode, preflight, pdfUa1 } = entry.output.report
       const issues = preflight?.checks?.filter(c => c.status === 'issue').length
       const brief = issues == null ? 'Preflight incomplete' : mode === 'strip' ?
         'Untagged baseline' : formatNumber(issues) + ' local issue' + (issues === 1 ? '' : 's')
-      output = modes[mode] + ' · Output ready · ' + brief
+      const detail = mode === 'strip' ? brief :
+        (pdfUa1.identified ? 'PDF/UA-1 ID included' : 'No PDF/UA-1 ID') + ' · ' + brief
+      output = modes[mode] + ' · Output ready · ' + detail
     }
     entry.state.textContent = [entry.processing ? 'Processing…' : output, reason || entry.error].filter(Boolean).join(' · ')
     entry.state.classList.toggle('alert', Boolean(entry.error || (entry.info && reason)))
@@ -167,6 +169,11 @@ function refresh() {
   byId('option-note').textContent = notes.join(' ')
   byId('option-note').hidden = !notes.length || mode() === 'strip'
   const enabled = Object.values(getOptions()).filter(Boolean).length
+  const uaHint = byId('ua-hint')
+  uaHint.hidden = mode() === 'strip'
+  uaHint.textContent = enabled === Object.keys(options).length ?
+    'PDF/UA-1 identification is automatic for eligible files. Verify each result before use.' :
+    'PDF/UA-1 identification is off while any remediation option is disabled.'
   byId('option-count').textContent = enabled + ' of ' + Object.keys(options).length + ' on'
   byId('eligibility').hidden = !count || count === eligible || reading || busy
   byId('eligibility').textContent = eligible ? (count - eligible) + ' incompatible or unreadable file(s) will be skipped.' :
@@ -549,7 +556,15 @@ function showResults(entry) {
   json.prepend(icon('download'))
   json.onclick = () => download(reportData(entry), stem(entry) + '-report.json', 'application/json')
   actions.append(pdf, json)
-  results.append(actions, preflightView(report), pacReview(report), el('h4', 'Changes to this copy'))
+  const { identified, reason, status } = report.pdfUa1
+  const ua = el('div', '', 'ua-status')
+  ua.id = 'ua-result'
+  ua.dataset.status = status
+  const summary = identified ? 'PDF/UA-1 identifier included' :
+    status === 'withheld' ? 'PDF/UA-1 identifier withheld' :
+      status === 'stripped' ? 'Untagged test copy' : 'PDF/UA-1 identification off'
+  ua.append(el('strong', summary), el('p', reason))
+  results.append(ua, actions, preflightView(report), pacReview(report), el('h4', 'Changes to this copy'))
   const stats = el('dl')
   const labels = report.mode === 'strip' ? { existingTags: 'Existing tags', outputTags: 'Output tags' } : {
     existingTags: 'Existing tags analyzed', outputTags: 'Output tags', reusedTags: 'Tags reused',

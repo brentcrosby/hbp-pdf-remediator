@@ -234,3 +234,69 @@ test('preflight compares serialized copies and distinguishes a deliberately stri
   assert.equal(stripped.pac3Executed, false)
   assert.equal(stripped.pac3Review, undefined)
 })
+
+import { inspectPacket, verifyIdentification, uaDecision, finishUa } from '../src/ua.js'
+
+const ns = 'http://www.aiim.org/pdfua/ns/id/'
+const rdf = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
+const field = '<pdfuaid:part>1</pdfuaid:part>'
+const packet = body => '<rdf:RDF xmlns:rdf="' + rdf + '"><rdf:Description rdf:about="" xmlns:pdfuaid="' +
+  ns + '">' + body + '</rdf:Description></rdf:RDF>'
+
+test('only one newly written PDF/UA-1 part in the document RDF is accepted', () => {
+  assert.ok(inspectPacket(packet(field)).identified)
+  assert.ok(inspectPacket(packet('<!--' + field + '-->')).empty)
+  for (const xml of [packet(field + field), packet(field.replace('1','2')),
+    packet(field + '<pdfuaid:rev>2024</pdfuaid:rev>'),
+    packet(field).replaceAll('pdfuaid', 'alias'), packet(field).replace(ns, 'urn:wrong'),
+    packet('').replace('<rdf:Description', '<rdf:Description pdfuaid:part="1"')])
+    assert.equal(inspectPacket(xml).identified, false)
+  assert.throws(() => inspectPacket('<!DOCTYPE foo>' + packet(field)))
+})
+
+test('identification cannot survive stripping, limited repair or a disabled metadata switch', async () => {
+  const d = await load((await full(await fixture())).bytes), ctx = d.context
+  d.catalog.set(N('Metadata'), ctx.register(ctx.stream(packet(field), { Type:'Metadata', Subtype:'XML' })))
+  const b = await save(d)
+  verifyIdentification(await load(b), true)
+  for (const [options, state] of [[{mode:'strip'}, 'stripped'], [{tables:false}, 'withheld'],
+    [{metadata:false}, 'disabled'], [{}, 'withheld']]) {
+    const {bytes, report} = await processPDF(b, options)
+    assert.equal(report.pdfUa1.status, state)
+    assert.equal(report.pdfUa1.identified, false)
+    verifyIdentification(await load(bytes), false)
+    if (!Object.keys(options).length) assert.ok(report.pdfUa1.blockingChecks.includes('embedding'))
+  }
+})
+
+test('incomplete or unsafe checks never qualify an export for identification', async () => {
+  const {report} = await full(await fixture())
+  assert.equal(uaDecision({...report, preflight:null}).status, 'withheld')
+  assert.equal(uaDecision({...report, preflightBefore:null}).status, 'withheld')
+  for (const id of ['scope','mcid','link-owner','notdef-winansi']) {
+    const copy = structuredClone(report)
+    copy.preflight.checks.find(c => c.id === id).status = 'issue'
+    assert.ok(uaDecision(copy).blockingChecks.includes(id))
+  }
+})
+
+test('a failed read-back returns the untouched verified bytes and no claimed ID', async () => {
+  // Isolate the transaction with a stub preflight. Nothing is saved to disk.
+  const {bytes, report} = await full(await fixture())
+  const q = report.preflight
+  for (const c of q.checks) if (c.id === 'embedding' || c.id === 'notdef-winansi') c.status = 'clear'
+  assert.equal(uaDecision(report), null)
+  const original = bytes.slice()
+  let checked = false
+  const simulatedFailure = async candidate => {
+    verifyIdentification(await load(candidate), true)
+    checked = true
+    throw Error('Test read-back failure')
+  }
+  const returned = await finishUa(bytes, report, simulatedFailure, null, () => {})
+  assert.equal(checked, true)
+  assert.deepEqual(returned, original)
+  assert.equal(report.pdfUa1.identified, false)
+  assert.match(report.pdfUa1.reason, /Test read-back failure/)
+  assert.equal(report.preflight.checks.find(c => c.id === 'ua-id').status, 'issue')
+})

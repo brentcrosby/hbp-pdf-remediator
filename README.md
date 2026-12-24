@@ -4,7 +4,7 @@ An independent, experimental desktop browser tool for two Highway Bridge Program
 
 ## Try it
 
-[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). Version 0.2 compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
+[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). Version 0.3 compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
 
 Select one or more reports or drop them on the Documents panel. Inspect the original pages and the detected format. Choose a mode and select **Process PDFs**. Review each result, save the new PDF and JSON report, or use **Download ZIP** for multiple results. The input is read-only.
 
@@ -14,7 +14,9 @@ Select one or more reports or drop them on the Documents panel. Inspect the orig
 | Full auto-tagging | Experimental. Use an untagged file. | Derives a new structure from original text and graphic operations. |
 | Strip tags | Creates a separate testing baseline | Removes structure, marked-content identifiers, reverse associations and previous PDF/UA identification. The result is deliberately inaccessible. |
 
-All three modes remove any previous PDF/UA claim from the exported copy. No mode adds one. A complete export does not establish accessibility or conformance. **Acrobat Pro and PAC 3 verification remain outstanding.** See [the test guide](TESTING.md) for official report links, the matched trial, remaining checks and finalization.
+**PDF/UA-1 identification is part of the normal download.** Leave all nine remediation options on. Each Repair or Full export removes inherited claims and checks its new structure. Eligible files get a fresh XMP identifier automatically. The result panel and JSON explain the decision per file, including in batches. Strip, limited repair and partial configurations never add an identifier. If checks block identification, the verified repair is still available when safe.
+
+The identifier is a conformance claim. Local checks alone cannot establish accessibility. Keep exports in testing until the technical and human reviews are complete. **Acrobat Pro and PAC 3 verification remain outstanding.** See [the test guide](TESTING.md) for official report links, the matched trial, remaining checks and finalization.
 
 ## Results on the two published reports
 
@@ -27,9 +29,10 @@ Both the repaired published originals and fully tagged baselines produced the fo
 | Single H1 / linked annotations | 1 / 2 | 1 / 2 |
 | Financial values checked in cells | 1,002 | 194 |
 | Real blank data cells | 5,343 | 827 |
-| Remaining veraPDF UA-1 failed checks | 1 | 2 |
+| PDF/UA-1 identifier | Included | Withheld |
+| Remaining veraPDF UA-1 failed checks | 0 | 2 |
 
-The nine Line Item tables include three multi-page Phase Funding Details histories. The engine found 46 previously unassociated monetary runs in the Lump Sum report. It retained all displayed figures, including 12 possible rounding or OCR discrepancies. Both formats lack PDF/UA identification by design. Line Item has a source font issue on page 6.
+The nine Line Item tables include three multi-page Phase Funding Details histories. The engine found 46 previously unassociated monetary runs in the Lump Sum report. It retained all displayed figures, including 12 possible rounding or OCR discrepancies. Both tagged Lump Sum copies passed all 106 veraPDF UA-1 rules in the development test. An original page 6 font issue prevented automatic identification of the Line Item copies.
 
 ## Local setup
 

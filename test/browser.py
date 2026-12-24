@@ -121,8 +121,16 @@ def check(page, inputs, synthetic, axe):
                 assert report['preflightBefore']['checks'] and report['preflight']['checks']
                 assert report['preflight']['pac3Executed'] is False
                 assert report['preflight']['tags'] == report['outputTags']
+                ua = report['pdfUa1']
+                # The public Lump Sum sample is eligible. The public Line Item
+                # PDF has a missing glyph, and the synthetic fonts are unembedded.
+                expected_id = not synthetic and not limited and mode != 'strip' and index == 0
+                assert ua['identified'] == expected_id
+                assert pdf.count(b'<pdfuaid:part>1</pdfuaid:part>') == int(expected_id)
+                assert (next(c for c in report['preflight']['checks'] if c['id'] == 'ua-id')['status']
+                        == ('clear' if expected_id else 'issue'))
                 if mode == 'strip':
-                    assert report['outputTags'] == 0
+                    assert report['outputTags'] == 0 and ua['status'] == 'stripped'
                 else:
                     assert report['h1'] == 1 and report['outputTags'] > 0
                     if limited:
@@ -130,11 +138,15 @@ def check(page, inputs, synthetic, axe):
                     else:
                         assert report['tables'] == (1 if synthetic else (147, 9)[index])
                         assert report['links'] == (1 if synthetic else 2)
+                        if index == 1 and not synthetic:
+                            assert 'notdef-winansi' in ua['blockingChecks'] and 'Page 6' in ua['reason']
                 pdfs.append(pdf)
         assert download('#results .primary') in pdfs
         report_button = '#results .button:not(.primary)'
         active = json.loads(download(report_button))
         assert active['mode'] == mode
+        expect(page.locator('#ua-result')).to_have_attribute('data-status', active['pdfUa1']['status'])
+        expect(page.locator('#ua-result')).to_contain_text(active['pdfUa1']['reason'])
         expect(page.locator('#pf-comparison')).to_contain_text('Input')
         page.locator('#preflight-details > summary').click()
         checks = active['preflight']['checks']

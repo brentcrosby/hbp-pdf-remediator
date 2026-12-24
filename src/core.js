@@ -1,4 +1,4 @@
-import { readPage, get, decode } from './streams.js'
+import { readPage, get } from './streams.js'
 import {
   inspectTree,
   metadata,
@@ -14,24 +14,19 @@ import {
 import { layout } from './layout.js'
 import { writeStructure, preserveStructure } from './structure.js'
 import { scan } from './check.js'
+import { finishUa, verifyIdentification } from './ua.js'
 export { inspect } from './document.js'
 
 // The remediator mutates a separate in-memory document. Always rescan the
 // original bytes and the serialized copy rather than trusting the repair plan.
-async function auditCopies(input, output, report, progress) {
+async function auditCopies(input, output, report, progress, recheck) {
   const started = performance.now()
-  report.version = '0.2.0'
+  report.version = '0.3.0'
   report.sha256 = null
   report.pac3Executed = false
-  try {
-    const hash = await globalThis.crypto.subtle.digest('SHA-256', output)
-    report.sha256 = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
-  } catch {
-    report.warnings.push('This browser could not calculate a file fingerprint. Confirm you select the same export in PAC 3.')
-  }
   for (const [field, bytes, description, fraction] of [
-    ['preflightBefore', input, 'input', 0.91],
-    ['preflight', output, 'export', 0.96]
+    ['preflightBefore', input, 'input', 0.88],
+    ['preflight', output, 'export', 0.92]
   ]) {
     progress(fraction, 'Running local accessibility checks on the ' + description)
     try {
@@ -42,6 +37,18 @@ async function auditCopies(input, output, report, progress) {
       report[field + 'Error'] = reason
       report.warnings.push('Incomplete local checks on the ' + description + '. ' + reason)
     }
+  }
+  output = await finishUa(output, report, recheck, scan, progress)
+  if (report.mode !== 'strip') {
+    if (report.pdfUa1.status === 'withheld')
+      report.warnings.push('PDF/UA-1 identifier withheld. ' + report.pdfUa1.reason)
+    report.manual.push('Run PAC 3 and Acrobat on this exact file. Resolve outstanding issues and repeat checks after any edits.')
+  }
+  try {
+    const hash = await globalThis.crypto.subtle.digest('SHA-256', output)
+    report.sha256 = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
+  } catch {
+    report.warnings.push('This browser could not calculate a file fingerprint. Confirm you select the same export in PAC 3.')
   }
   if (report.preflight && report.preflightBefore) {
     const before = new Map(report.preflightBefore.checks.map(c => [c.id, c]))
@@ -58,6 +65,7 @@ async function auditCopies(input, output, report, progress) {
     }
   }
   report.preflightTimeMs = Math.round(performance.now() - started)
+  return output
 }
 const defaults = {
   mode: 'repair',
@@ -110,7 +118,7 @@ function verifyPlan(plan, runs) {
   if (headers.some((x) => !ids.has(x)) || seen.size !== runs.length || !runs.every((t) => seen.has(t)))
     throw Error('Unmatched text or header associations. Export stopped.')
 }
-async function verify(bytes, doc, report, parsed, options) {
+async function verify(bytes, doc, report, parsed, options, identified = false) {
   const result = await load(bytes),
     tree = inspectTree(result),
     strip = report.mode === 'strip'
@@ -143,8 +151,7 @@ async function verify(bytes, doc, report, parsed, options) {
       previous = level
     }
   }
-  const meta = get(result.catalog, 'Metadata')
-  if (meta && /pdfuaid:part/i.test(decode(meta))) throw Error('Existing PDF/UA claim still present.')
+  verifyIdentification(result, identified)
   const ids = new Set()
   for (const [i, p] of result.getPages().entries()) {
     const q = doc.getPage(i)
@@ -257,7 +264,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
       report.warnings.push(
         'Disabled options need separate review — ' +
           disabled.join(', ') +
-          '. The single H1 requirement and removal of PDF/UA claims apply to all exports.'
+          '. One H1 is still required. Automatic PDF/UA-1 identification is off for this run.'
       )
     onProgress(0.43, 'Matching fiscal columns and reading order')
     const runs = parsed.map((p) => p.runs)
@@ -291,16 +298,16 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
       )
     report.manual.push(
       'Review reading order, headings, lists, contrast, link labels and keyboard navigation.',
-      'Confirm each financial row against its source and fiscal year, including empty cells and negative values.',
-      'Run Acrobat Accessibility Checker and PAC 3. No PDF/UA identification was asserted. Complete identification in Acrobat only after review, then retest.'
+      'Confirm each financial row against its source and fiscal year, including empty cells and negative values.'
     )
   }
   onProgress(0.76, 'Saving a new PDF copy')
   const out = await save(doc)
   onProgress(0.84, 'Reopening and checking the export')
   await verify(out, doc, report, parsed, options)
-  await auditCopies(bytes, out, report, onProgress)
+  const finalBytes = await auditCopies(bytes, out, report, onProgress,
+    candidate => verify(candidate, doc, report, parsed, options, true))
   report.timeMs = Math.round(performance.now() - start)
   onProgress(1, 'Export ready for review')
-  return { bytes: out, report }
+  return { bytes: finalBytes, report }
 }
