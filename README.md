@@ -23,7 +23,11 @@ The identifier is a conformance claim. Local checks alone cannot establish acces
 
 ### Set the PDF title
 
-Select a file in Documents. Enter a **PDF title** before processing. Repeat for any other PDFs in the queue. The title fills the document title, description (Subject) and keywords. **Use this title for all table summaries** starts checked and replaces existing summaries as well. Clear it to use normal table-specific summaries, which can help readers distinguish funding grids. Leave the title blank for the original automatic behavior.
+Select a file in Documents. The app suggests a title such as **Monterey Line Item 20261102** from the city or region in the filename, the detected report type and the date in the filename. It recognizes common agency abbreviations and both `montere` and `monetere`. Check the suggested place, especially for regional reports.
+
+Edit any of the three fields to rebuild the title, or type directly in **Final PDF title**. Editing a part replaces any freeform title. **Reset suggestion** restores the original suggestion for this file. Fill in missing parts if a place or a single valid date could not be inferred.
+
+ The title fills the document title, description (Subject) and keywords. **Use this title for all table summaries** starts checked and replaces existing summaries as well. Clear it to use normal table-specific summaries, which can help readers distinguish funding grids. Leave the title blank for the original automatic behavior.
 
 The field controls the selected document only. It leaves the printed heading, filename and page content intact. The metadata and summary switches still apply. Strip ignores the override. After changing a title, process the file again before downloading.
 

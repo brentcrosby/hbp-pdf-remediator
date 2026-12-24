@@ -1,3 +1,4 @@
+import { titleParts, formatTitle } from './titles.js'
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { strToU8, zipSync } from 'fflate'
@@ -178,6 +179,31 @@ byId('copy-diagnostics').onclick = async () => {
 
 const titleInput = byId('pdf-title')
 const titleSummaries = byId('title-summaries')
+const partFields = {city:byId('title-city'), type:byId('title-type'), date:byId('title-date')}
+function fillTitle(entry) {
+  titleInput.value = entry?.title || ''
+  titleSummaries.checked = entry?.summaryStyle !== 'automatic'
+  for (const [key,field] of Object.entries(partFields)) field.value = entry?.parts?.[key] || ''
+}
+function suggestTitle(entry) {
+  const format = entry.info.format
+  entry.parts = titleParts(entry.file.name, formats[format] && format !== 'unknown' ? formats[format] : '')
+  entry.title = formatTitle(entry.parts)
+  if (entry === selected) fillTitle(entry)
+}
+byId('reset-title').onclick = () => {
+  if (!selected?.info || busy) return
+  suggestTitle(selected)
+  updateTitle()
+}
+for (const [key,field] of Object.entries(partFields)) {
+  field.oninput = () => {
+    if (!selected?.parts || busy) return
+    selected.parts[key] = field.value
+    titleInput.value = formatTitle(selected.parts)
+    updateTitle()
+  }
+}
 function titleSettings(entry) {
   return { customTitle: entry.title?.trim() || '', summaryStyle: entry.summaryStyle || 'title' }
 }
@@ -191,16 +217,20 @@ function titleChanged(entry) {
 function showTitleSettings() {
   const active = preferences.metadata
   byId('title-editor').hidden = !selected || mode() === 'strip'
-  titleInput.disabled = busy || !active
+  titleInput.disabled = busy || !active || !selected?.info
+  for (const field of Object.values(partFields)) field.disabled = titleInput.disabled
+  byId('reset-title').disabled = titleInput.disabled
   titleSummaries.disabled = busy
   byId('title-file').textContent = selected?.file.name || ''
   byId('summary-choice').hidden = !active || !preferences.summaries || !titleInput.value.trim()
-  byId('title-help').textContent = active ?
-    'Also sets the description and keywords for this file. The printed title stays unchanged.' :
-    'Enable Update metadata in Remediation options to set a title.'
+  const incomplete = selected?.parts && !formatTitle(selected.parts) && !titleInput.value.trim()
+  byId('title-help').textContent = !active ? 'Enable Update metadata in Remediation options to set a title.' :
+    incomplete ? 'Check the place, report type and date or enter a final title. A blank title uses the usual PDF settings.' :
+      'Sets the description and keywords too. Editing a part rebuilds the title without changing the template or filename.'
   byId('title-change').hidden = !selected || !titleChanged(selected)
 }
-titleInput.oninput = titleSummaries.onchange = () => {
+titleInput.oninput = titleSummaries.onchange = updateTitle
+function updateTitle() {
   if (!selected || busy) return
   selected.title = titleInput.value
   selected.summaryStyle = titleSummaries.checked ? 'title' : 'automatic'
@@ -240,9 +270,11 @@ function refresh() {
       output = modes[mode] + ' · Output ready · ' + detail + (entry.output.glyphs?.length ? ' · Review glyphs' : '')
     }
     if (titleChanged(entry)) output = 'Title settings changed · Process again'
-    else if (entry.title?.trim() && choice !== 'strip' && preferences.metadata && !output && !reason && choice !== 'auto') output = 'Custom PDF title set'
+    else if (!output && !reason && entry.parts && choice !== 'strip' && preferences.metadata) {
+      output = entry.title?.trim() ? 'Title · ' + entry.title.trim() : 'No title override'
+    }
     const route = !reason && choice === 'auto' ? 'Auto → ' + modes[routeMode(entry, choice)] : ''
-    entry.state.textContent = [entry.processing ? 'Processing…' : output || route, reason || entry.error].filter(Boolean).join(' · ')
+    entry.state.textContent = [entry.processing ? 'Processing…' : entry.output ? output : [route, output].filter(Boolean).join(' · '), reason || entry.error].filter(Boolean).join(' · ')
     entry.state.classList.toggle('alert', Boolean(entry.error || (entry.info && reason)))
     entry.state.hidden = !entry.state.textContent
   }
@@ -340,6 +372,7 @@ async function importFiles(files, folders = []) {
     byId('status').textContent = 'Inspecting file ' + (index + 1) + ' of ' + entries.length + '…'
     try {
       entry.info = await inspect(await readFile(entry.file))
+      suggestTitle(entry)
     } catch (error) {
       entry.error = message(error)
     }
@@ -411,8 +444,7 @@ let loadingTask, preview, rendering
 let version = 0, pageNo = 1, zoomed = false
 function selectFile(entry) {
   selected = entry
-  titleInput.value = entry?.title || ''
-  titleSummaries.checked = entry?.summaryStyle !== 'automatic'
+  fillTitle(entry)
   version++
   rendering?.cancel()
   loadingTask?.destroy().catch(() => {})

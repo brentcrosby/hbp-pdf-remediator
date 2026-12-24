@@ -18,8 +18,8 @@ mkdir -p "$stage/src" "$stage/test" "$stage/scripts" "$stage/docs"
 # Keep private or untracked inputs out even if someone added them locally.
 cp .gitignore LICENSE ARCHITECTURE.md PREFLIGHT.md PRIVACY.md README.md TESTING.md THIRD-PARTY.txt \
    index.html package.json package-lock.json vite.config.js "$stage/"
-cp src/{features,ua,check,tables,glyphs,core,document,engine,layout,streams,structure,ui,worker}.js src/style.css "$stage/src/"
-cp test/{preflight.test.js,glyphs.test.js,layout.test.js,features.test.js,browser.py,engine.test.js,fixtures.js,requirements.txt,validate.py} "$stage/test/"
+cp src/{titles,features,ua,check,tables,glyphs,core,document,engine,layout,streams,structure,ui,worker}.js src/style.css "$stage/src/"
+cp test/{titles.test.js,preflight.test.js,glyphs.test.js,layout.test.js,features.test.js,browser.py,engine.test.js,fixtures.js,requirements.txt,validate.py} "$stage/test/"
 cp scripts/{create-pages.sh,saxes-license.txt,offline.mjs,notices.mjs,publish-assets.mjs} "$stage/scripts/"
 cp -R dist/. "$stage/docs/"
 cd "$stage"

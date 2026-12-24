@@ -111,7 +111,7 @@ def check(page, inputs, synthetic, axe):
             nested.mkdir(parents=True)
             (root / 'same.pdf').write_bytes(inputs[0])
             (nested / 'same.pdf').write_bytes(fixture('item'))
-            (nested / 'tagged.PDF').write_bytes(tagged[1])
+            (nested / 'moneterelineitem-20261102.PDF').write_bytes(tagged[1])
             (nested / 'ignored.txt').write_text('non-PDF')
             with page.expect_file_chooser() as pick:
                 page.locator('#browse-folder').click()
@@ -134,8 +134,14 @@ def check(page, inputs, synthetic, axe):
             page.locator('#pdf-title').fill(custom)
             expect(page.locator('#title-summaries')).to_be_checked()
             page.locator('.file-control', has_text='Line Item').click()
-            expect(page.locator('#pdf-title')).to_have_value('')
-            page.locator('#pdf-title').fill('Line review')
+            expect(page.locator('#pdf-title')).to_have_value('Monterey Line Item 20261102')
+            page.locator('#title-city').fill('Monterey Bay')
+            page.locator('#title-type').fill('Line Items')
+            page.locator('#title-date').fill('20261103')
+            expect(page.locator('#pdf-title')).to_have_value('Monterey Bay Line Items 20261103')
+            page.locator('#reset-title').click()
+            expect(page.locator('#pdf-title')).to_have_value('Monterey Line Item 20261102')
+            page.locator('#title-city').fill('Monterey Bay')
             page.locator('#title-summaries').uncheck()
             page.locator('.file-control', has_text='Lump Sum Item').click()
             expect(page.locator('#pdf-title')).to_have_value(custom)
@@ -147,7 +153,7 @@ def check(page, inputs, synthetic, axe):
                 names = archive.namelist()
                 assert len(names) == len(set(names)) == 6
                 assert not any('\\' in n or 'private-' in n for n in names)
-                assert sorted(Path(n).name for n in names if n.lower().endswith('.pdf')) == ['same.pdf', 'same.pdf', 'tagged.PDF']
+                assert sorted(Path(n).name for n in names if n.lower().endswith('.pdf')) == ['moneterelineitem-20261102.PDF','same.pdf','same.pdf']
                 routes = {}
                 for name in names:
                     if not name.lower().endswith('.pdf'):
@@ -155,7 +161,7 @@ def check(page, inputs, synthetic, axe):
                     report = json.loads(archive.read(name[:-4] + '-report.json'))
                     assert report['sha256'] == hashlib.sha256(archive.read(name)).hexdigest()
                     assert report['tables'] == 1 and report['h1'] == 1
-                    assert report['options']['customTitle'] == {'item':custom,'line':'Line review','lump':''}[report['format']]
+                    assert report['options']['customTitle'] == {'item':custom,'line':'Monterey Bay Line Item 20261102','lump':''}[report['format']]
                     assert report['options']['summaryTitle'] == (custom if report['format']=='item' else '')
                     routes[report['format']] = report['mode']
                 assert routes == {'lump': 'full', 'line': 'repair', 'item': 'full'}
@@ -182,7 +188,7 @@ def check(page, inputs, synthetic, axe):
             expect(page.locator('#status')).to_contain_text('1 of 1 outputs ready. 3 skipped.')
             with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
                 assert len(archive.namelist()) == 2
-                assert 'tagged.PDF' in archive.namelist()
+                assert 'moneterelineitem-20261102.PDF' in archive.namelist()
             page.locator('#clear').click()
         print('Verified mixed 3-format folder, automatic routing, safe ZIP and skipped files')
 

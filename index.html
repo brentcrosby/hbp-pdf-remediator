@@ -115,7 +115,14 @@
         <div id="loaded" hidden>
           <ul id="queue" aria-label="Imported files"></ul>
           <div id="title-editor">
-            <label for="pdf-title">PDF title <span id="title-file"></span></label>
+            <div class="title-heading"><strong>PDF title</strong><span id="title-file"></span><button type="button" class="plain" id="reset-title">Reset suggestion</button></div>
+            <div class="title-parts">
+              <label>City or region<input id="title-city" placeholder="Enter place" autocomplete="off" spellcheck="false"></label>
+              <label>Report type<input id="title-type" list="title-types" autocomplete="off" spellcheck="false"></label>
+              <label>Date (YYYYMMDD)<input id="title-date" inputmode="numeric" placeholder="YYYYMMDD" maxlength="8" autocomplete="off" aria-describedby="title-help"></label>
+            </div>
+            <datalist id="title-types"><option value="Line Item"></option><option value="Lump Sum Item"></option><option value="Lump Sum Backup"></option></datalist>
+            <label for="pdf-title">Final PDF title</label>
             <input type="text" id="pdf-title" placeholder="Leave blank for automatic settings" spellcheck="false" autocomplete="off" aria-describedby="title-help">
             <p id="title-help"></p>
             <label class="option" id="summary-choice" hidden>Use this title for all table summaries<input id="title-summaries" type="checkbox" checked></label>
@@ -227,7 +234,7 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <div class="dialog-title"><h2 id="guide-title">Testing guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
     <p>Choose files or a folder containing Lump Sum Backup, Lump Sum Item and Line Item reports. Subfolders are included. Your browser may call this an upload. All processing stays on this device.</p>
-    <p>Select each file and enter an optional PDF title. The app uses it for the title, description, keywords and, by default, every table summary. Clear the summary checkbox to retain table-specific descriptions. Leave the field blank to keep normal settings. The visible cover and filename stay unchanged.</p>
+    <p>Select a file to review the suggested city, report type and filename date. Edit any part to rebuild the title or enter a custom final title. Reset suggestion restores the original suggestion. The report type field only changes title text. The app uses it for the title, description, keywords and, by default, every table summary. Clear the summary checkbox to retain table-specific descriptions. Leave the field blank to keep normal settings. The visible cover and filename stay unchanged.</p>
     <p>Names stay unchanged unless you enable Rename output PDFs by mode. Save to a new folder. Duplicate names in a ZIP use numbered folders. After processing you can review missing glyphs on the original page. Delete only confirmed stray characters. The app regenerates the copy and repeats the PDF/UA checks. Keeping a confirmed font error can prevent identification.</p>
     <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes each successful PDF and its JSON report from the latest run.</p>
     <p>In <strong>Repair existing tags</strong>, open Remediation options to turn <strong>Reconstruct tables</strong> on or off. Leave it on for funding tables. Full auto-tagging always builds the tables because the input has no tags. Strip tags creates an untagged copy and skips table repair.</p>

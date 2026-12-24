@@ -285,11 +285,19 @@ dialog h2 { font-size: 20px; }
 #glyph .group { margin-top:18px; justify-content:flex-end; flex-wrap:wrap; }
 #glyph-stop { font-size:24px; }
 #title-editor { margin: 14px var(--pad) 0; font-size: 13px; min-width: 0; }
-#title-editor > label:first-child { font-weight: 640; display:flex; align-items:baseline; gap:10px; }
+.title-heading { font-weight: 640; display:flex; align-items:baseline; gap:10px; }
 #title-file { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 450; color: var(--muted); }
-#pdf-title { display:block; width:100%; margin:7px 0; border:1px solid #8493af; padding:9px 10px; border-radius:7px; cursor:text; }
-#pdf-title::placeholder { color:#596982; }
+#title-editor input:not([type=checkbox]) { display:block; width:100%; margin:7px 0; border:1px solid #8493af; padding:9px 10px; border-radius:7px; cursor:text; }
+#title-editor input::placeholder { color:#596982; }
 #title-help, #title-change { font-size:12px; line-height:1.5; color:#485979; }
 #title-change { color:#88430c; font-weight:620; }
 #summary-choice { justify-content:flex-end; flex-direction:row-reverse; gap:8px; }
 #results .verification { overflow-wrap:anywhere; }
+
+.title-heading { margin-bottom:8px; }
+#reset-title { font-size:12px; color:var(--blue); flex:none; }
+.title-parts { display:grid; grid-template-columns: 1fr 1fr minmax(126px, .72fr); gap:10px; }
+.title-parts label, #title-editor > label[for=pdf-title] { font-size:12px; font-weight:570; color:#485979; min-width:0; }
+#title-editor .title-parts input { font-size:13px; font-weight:430; color:var(--ink); min-width:0; }
+#pdf-title { font-weight:580; }
+@media(max-width:630px) { .title-parts { grid-template-columns:1fr; gap:0; } }

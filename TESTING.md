@@ -42,6 +42,12 @@ python test/validate.py "$D/original.pdf" "$D/published-repair.pdf" repair --pdf
 
 Skip the B command until Adobe input exists. Also compare B against A to identify any changes introduced by Acrobat. Inspect **both** `regressionPass` and `veraPDF.failures`. Exit status reflects project checks. A passing regression suite can coexist with unresolved PDF/UA issues. Use `--expect-ua yes` for an identified output and `--expect-ua no` for a withheld or stripped one. With `--expect-ua yes --vera`, a machine validation failure also fails the regression run. The default auto setting verifies any identifier it finds. Strip always forbids identification.
 
+## Version 0.7 automatic titles
+
+Use local copies of all three AMBAG formats. Name the Line Item copy `dist05-associationofmonterelineitem-20261102.pdf` and the Lump Sum Item copy `dist05-associationofmoneterelumpsumitem-20260318.pdf`. Verify **Monterey Line Item 20261102** and **Monterey Lump Sum Item 20260318**. The test date deliberately differs from the Line Item cover. Correct a city, switch files and return, then try Reset suggestion. Try a filename with two dates and verify the date needs manual entry.
+
+The browser batch test on those public copies and the original Backup confirmed the ZIP filenames, metadata and 157 title-based table summaries. These checks do not validate PDF/UA or replace PAC 3 and Acrobat review.
+
 ## Version 0.6 title checks
 
 Set a different title on each of two reports and leave a third blank. Disable title-based summaries on the second one. Switch files and verify each setting before processing. Check Title, Subject and Keywords in Acrobat, then inspect each table's Summary in Table Properties. Confirm that printed headings and filenames have stayed the same. A title changed after processing requires a fresh export.
