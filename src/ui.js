@@ -294,7 +294,7 @@ function refresh() {
       const issues = preflight?.checks?.filter(c => c.status === 'issue').length
       const onlyIdentifier = issues === 1 && preflight.checks.some(c => c.id === 'ua-id' && c.status === 'issue')
       const brief = issues == null ? 'Preflight incomplete' : mode === 'strip' ?
-        'Untagged baseline' : formatNumber(issues) + ' local issue' + (issues === 1 ? '' : 's')
+        'Untagged copy' : formatNumber(issues) + ' local issue' + (issues === 1 ? '' : 's')
       const detail = mode === 'strip' ? brief :
         (pdfUa1.identified ? 'PDF/UA-1 ID included' : 'No PDF/UA-1 ID') + ' · ' + brief
       output = modes[mode] + ' · Output ready · ' + detail + (entry.output.glyphs?.length ? ' · ' + entry.output.report.deletedGlyphs.length + '/' + entry.output.glyphs.length + ' glyphs removed' : '')
@@ -339,7 +339,7 @@ function refresh() {
     'Keeps flagged characters for manual review in Results.'
   byId('totals-option').hidden = uaHint.hidden = mode() === 'strip'
   uaHint.textContent = enabled === Object.keys(options).length ?
-    'PDF/UA-1 identification is automatic for eligible files. Verify each result before use.' :
+    'PDF/UA-1 identification is automatic for eligible files.' :
     'PDF/UA-1 identification is off while any remediation option is disabled.'
   if (queue.some(e => e.inBatch && e.output?.report.mode !== 'strip' &&
       (e.output?.report.options.totalsPolicy === 'block') !== strictTotals.checked))
@@ -634,7 +634,7 @@ byId('batch').onclick = () => {
   }
 }
 const checkNames = {
-  issue: 'Issue', review: 'Caution', untested: 'Untested', manual: 'Manual check',
+  issue: 'Issue', review: 'Caution', untested: 'Not checked', manual: 'Manual check',
   clear: 'No issue detected', na: 'Not applicable'
 }
 function expandable(id, title) {
@@ -659,7 +659,7 @@ function preflightView(report) {
     return panel
   }
   const counts = el('div', '', 'pf-metrics')
-  for (const [key, label] of Object.entries({ issue: 'Issues', review: 'Cautions', untested: 'Untested', manual: 'Manual checks' })) {
+  for (const [key, label] of Object.entries({ issue: 'Issues', review: 'Cautions', untested: 'Not checked', manual: 'Manual checks' })) {
     const n = checks.filter(c => c.status === key).length
     const metric = el('div', '', 'pf-metric ' + (n ? 'pf-' + key : ''))
     metric.append(el('strong', formatNumber(n)), ' ' + label)
@@ -676,7 +676,7 @@ function preflightView(report) {
   }
   panel.append(el('p', 'Each check counts once, even with multiple findings. This app does not run PAC 3 or Acrobat.'))
   if (report.mode === 'strip') {
-    panel.append(el('p', 'Missing tags are expected in this intentionally untagged baseline.', 'alert'))
+    panel.append(el('p', 'Strip tags removes the accessibility structure from this copy.', 'alert'))
   }
   const detail = expandable('preflight-details', 'Local check details')
   const controls = el('div', '', 'pf-tools')
@@ -690,7 +690,7 @@ function preflightView(report) {
   match.setAttribute('role', 'status')
   for (const [value, title] of Object.entries({
     findings: 'Issues and cautions', all: 'All checks', issue: 'Issues', review: 'Cautions',
-    untested: 'Untested', manual: 'Manual checks', clear: 'No issue detected', na: 'Not applicable'
+    untested: 'Not checked', manual: 'Manual checks', clear: 'No issue detected', na: 'Not applicable'
   })) filter.append(new Option(title, value))
   if (!checks.some(c => c.status === 'issue' || c.status === 'review')) filter.value = 'all'
   controls.append(label, filter, match)
@@ -844,7 +844,7 @@ function showResults(entry) {
   ua.dataset.status = status
   const summary = identified ? 'PDF/UA-1 identifier included' :
     status === 'withheld' ? 'PDF/UA-1 identifier withheld' :
-      status === 'stripped' ? 'Untagged test copy' : 'PDF/UA-1 identification off'
+      status === 'stripped' ? 'Untagged copy' : 'PDF/UA-1 identification off'
   ua.append(el('strong', summary), el('p', reason))
   const totals = report.preflight?.checks.find(c => c.id === 'totals' && c.status === 'review')
   if (totals) {
@@ -885,7 +885,7 @@ function showResults(entry) {
     results.append(el('h4', title), list)
   }
   results.append(el('p', report.mode === 'strip' ?
-    'Testing baseline only. Verify the visible pages and absence of tags before using this copy.' :
+    'This copy has no accessibility tags.' :
     'Acrobat and PAC 3 checks have not been run by this app. Verify structure, reading order, financial values and visual appearance before use.', 'verification'))
 }
 
@@ -935,7 +935,7 @@ byId('process').onclick = async () => {
   const saved = targets.filter(entry => entry.output).length
   byId('status').textContent = saved + ' of ' + targets.length + ' outputs ready.' +
     (targets.length < queue.length ? ' ' + (queue.length - targets.length) + ' skipped.' : '') +
-    (saved < targets.length ? ' See file details for errors.' : ' Review results before use.')
+    (saved < targets.length ? ' See file details for errors.' : ' See Results for details.')
   if (!targets.includes(selected)) selectFile(targets[0])
   refresh()
   if (!document.querySelector('dialog[open]')) {

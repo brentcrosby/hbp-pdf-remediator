@@ -26,7 +26,6 @@
     <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
-    <symbol id="flask" viewBox="0 0 24 24"><path d="M8 3h8M10 3v6L4 18q-1.5 3 2 3h12q3.5 0 2-3l-6-9V3M7 14h10"/></symbol>
     <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2q-4 3-9 3v5q0 8 9 12 9-4 9-12V5q-5 0-9-3Zm-4 10 3 3 5-6"/></symbol>
     <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14.5h18M10 9v11"/></symbol>
     <symbol id="lines" viewBox="0 0 24 24"><path d="M4 6h.5M9 6h11M4 12h.5m4.5 0h11M4 18h.5M9 18h11"/></symbol>
@@ -45,7 +44,7 @@
         PDF Remediator
       </div>
       <nav aria-label="Help and privacy">
-        <button class="plain" data-open="guide"><svg class="icon"><use href="#book"/></svg>Testing guide</button>
+        <button class="plain" data-open="guide"><svg class="icon"><use href="#book"/></svg>User guide</button>
         <button class="plain" data-open="privacy"><svg class="icon"><use href="#lock"/></svg>Privacy</button>
         <span class="local"><span aria-hidden="true"></span>Local processing</span>
       </nav>
@@ -54,7 +53,7 @@
 
   <main id="main" class="wrap">
     <div class="intro">
-      <div class="title-row"><h1>PDF accessibility remediator</h1><span class="experiment"><svg class="icon"><use href="#flask"/></svg>Experimental</span></div>
+      <div class="title-row"><h1>PDF accessibility remediator</h1></div>
       <p>Repair or create accessibility tags for supported financial reports. Each export gets a local preflight check.</p>
     </div>
     <noscript>Enable JavaScript to process PDFs locally in this browser.</noscript>
@@ -182,7 +181,7 @@
             <legend>Processing mode</legend>
             <label class="mode">
               <input type="radio" name="mode" value="auto" checked>
-              <span><span class="mode-title">Auto <span class="badge">Recommended</span></span><span class="description">Detect each format. Repair tagged PDFs and use experimental Full auto-tagging for untagged PDFs.</span></span>
+              <span><span class="mode-title">Auto <span class="badge">Recommended</span></span><span class="description">Detect each format. Repair tagged PDFs and use Full auto-tagging for untagged PDFs.</span></span>
             </label>
             <label class="mode">
               <input type="radio" name="mode" value="repair">
@@ -190,11 +189,11 @@
             </label>
             <label class="mode">
               <input type="radio" name="mode" value="full">
-              <span><span class="mode-title">Full auto-tagging <span class="badge beta">Experimental</span></span><span class="description">For untagged reports. Always reconstructs tables.</span></span>
+              <span><span class="mode-title">Full auto-tagging</span><span class="description">For untagged reports. Always reconstructs tables.</span></span>
             </label>
             <label class="mode">
               <input type="radio" name="mode" value="strip">
-              <span><span class="mode-title">Strip tags <span class="badge test">Testing</span></span><span class="description">Create a separate, untagged baseline.</span></span>
+              <span><span class="mode-title">Strip tags</span><span class="description">Create a copy without accessibility tags.</span></span>
             </label>
           </fieldset>
           <details id="options">
@@ -208,7 +207,7 @@
           <label class="option" id="totals-option">Withhold PDF/UA ID if totals differ<input id="strict-totals" type="checkbox" autocomplete="off"></label>
           <p id="ua-hint"></p>
           <p id="option-note" role="status" hidden></p>
-          <p id="strip-message" hidden>Strip mode removes accessibility structure and previous PDF/UA identification. Use the output only as a test baseline.</p>
+          <p id="strip-message" hidden>Strip mode removes accessibility structure and previous PDF/UA identification.</p>
         </fieldset>
         <div class="run">
           <label class="option" for="title-name">Use PDF titles as filenames<input id="title-name" type="checkbox" autocomplete="off"></label>
@@ -225,7 +224,7 @@
       </section>
     </div>
   </main>
-  <footer class="wrap">Independent experimental tool. No government affiliation or endorsement. Verify all outputs in Acrobat and PAC 3.</footer>
+  <footer class="wrap">PDF Remediator · Independent tool with no government affiliation or endorsement.</footer>
 
   <dialog id="glyph" aria-labelledby="glyph-heading" aria-describedby="glyph-info glyph-help">
     <div class="dialog-title"><h2 id="glyph-heading">Review flagged glyphs</h2><button class="plain square" id="glyph-stop" aria-label="Close without applying changes">×</button></div>
@@ -244,25 +243,16 @@
     <p>Your PDFs, filenames, text and metadata stay on this device. All inspection, rendering, tagging and packaging run in the browser. The app has no analytics, external AI services, backend or document database.</p>
     <p>Removing a file or closing this tab clears it from the workspace. Downloaded copies and reports remain on your device and may contain document details, local findings and any PAC 3 notes you enter. Store and share them with care.</p>
     <p>Copy diagnostics puts only the displayed technical checks on your clipboard. Review those details before sharing. Your device may sync its clipboard.</p>
-    <p>This is an independent experiment. Use public test documents and follow your organization’s rules for handling files.</p>
   </dialog>
   <dialog id="guide" aria-labelledby="guide-title">
-    <div class="dialog-title"><h2 id="guide-title">Testing guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
+    <div class="dialog-title"><h2 id="guide-title">User guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
     <p>Choose files or a folder containing Lump Sum Backup, Lump Sum Item and Line Item reports. Subfolders are included. Your browser may call this an upload. All processing stays on this device.</p>
     <p>Select a file to review the suggested city, report type and filename date. Edit any part to rebuild the title or enter a custom final title. Reset suggestion restores the original suggestion. The report type field only changes title text. The app uses it for the title, description, keywords and, by default, every table summary. Clear the summary checkbox to retain table-specific descriptions. Leave the field blank to keep normal settings. The printed cover stays unchanged. Apply city and date to all rebuilds titles for the current batch using each report’s own type.</p>
     <p>Enable Use PDF titles as filenames to name each download after its title. Rename output PDFs by mode adds a mode suffix. Both are optional. Save to a new folder. Duplicate names in a ZIP use numbered folders. Eligible flagged characters are removed from the copy by default during table reconstruction. Turn off auto-delete before processing to keep them. Review glyphs in Results shows the original locations. Check characters to remove them and uncheck to restore them. Apply once per file. This replaces its export and review notes. Manual choices persist until you change the auto-delete setting or remove the file.</p>
-    <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes successful PDFs only by default. Enable Include JSON reports in ZIP to add the reports. Printed totals are flagged for review. Enable Withhold PDF/UA ID if totals differ before processing to make differences block identification.</p>
+    <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes successful PDFs only by default. Enable Include JSON reports in ZIP to add the reports. Printed totals are flagged for review. Enable Withhold PDF/UA ID if totals differ before processing to make differences block identification.</p>
     <p>In <strong>Repair existing tags</strong>, open Remediation options to turn <strong>Reconstruct tables</strong> on or off. Leave it on for funding tables. Full auto-tagging always builds the tables because the input has no tags. Strip tags creates an untagged copy and skips table repair.</p>
-    <ol>
-      <li><strong>Create a baseline.</strong> Open the original, choose Strip tags and download the copy. Verify the missing structure and record checker findings.</li>
-      <li><strong>Test repair.</strong> In Acrobat Pro, disable cloud-based auto-tagging under Preferences → Accessibility. Once local processing is confirmed, auto-tag the baseline, save a separate copy and import it here. Choose Repair existing tags and download the PDF and change report.</li>
-      <li><strong>Test full tagging.</strong> Import the same untagged baseline and choose Full auto-tagging. Keep both outputs for comparison.</li>
-      <li><strong>Inspect the export.</strong> In Results, expand Local check details to see issues, cautions and examples. Choose All checks to see the scope and remaining manual work.</li>
-      <li><strong>Compare.</strong> Run Acrobat’s Accessibility Checker and PAC 3 on the exact downloaded PDF. Save the PAC summary and capture expanded warnings and errors in Results in Detail. Compare the locations and causes. The local checks and PAC 3 count different things.</li>
-      <li><strong>Keep the evidence.</strong> Enter your observations under Record PAC 3 results, including the version and time spent on manual fixes. Download the JSON or a ZIP with reports enabled before reprocessing or clearing files.</li>
-    </ol>
-    <p>Inspect the tag tree, single H1, reading order, links, row and column headers, empty cells, fiscal years, negative amounts, totals, narrative notes and contrast. Check every page against the original.</p>
-    <p>The change report is a record of local processing. This app does not certify PDF/UA compliance or run Acrobat or PAC 3. Repair and Full auto-tagging include PDF/UA-1 identification automatically after eligible exports pass local checks. This identifier is a conformance claim. Confirm the file with external checkers and human review before distribution. If the identifier was withheld, resolve the reported issues and recheck the corrected document.</p>
+    <p>Open <strong>Results</strong> to review changes and any issues. Expand <strong>Local check details</strong> for examples. Review reading order, tables, links and page appearance against the original.</p>
+    <p>Eligible exports include a PDF/UA-1 identifier. Local checks do not certify compliance or run Acrobat or PAC 3. You can record external findings under <strong>Record PAC 3 results</strong> and save them with the JSON report.</p>
   </dialog>
 </body>
 </html>

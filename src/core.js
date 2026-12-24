@@ -278,7 +278,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
   if (strip) {
     onProgress(0.5, 'Removing structural associations')
     stripTags(doc, parsed)
-    report.manual.push('Untagged test baseline only. Never distribute this copy as an accessible report.')
+    report.manual.push('This copy has no accessibility tags or PDF/UA identifier.')
   } else {
     if (options.template !== 'auto' && options.template !== format)
       throw Error('The selected template conflicts with the cover text. Check the original report.')

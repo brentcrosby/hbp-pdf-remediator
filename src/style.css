@@ -40,7 +40,7 @@ button, summary, select, .mode { transition: background .16s, border-color .16s,
 .wrap { margin-inline: auto; width: min(1152px, 92%); }
 .bar { background: white; border-bottom: 1px solid var(--line); }
 .bar-inner, .group, .panel-head, .title-row, .dialog-title, nav, .brand, .local, .mode-title,
-.experiment, .plain, .button, .formats, .chip, h2, summary, .secure, .option, .queue-item,
+.plain, .button, .formats, .chip, h2, summary, .secure, .option, .queue-item,
 .file-control, #tabs, #preview-tools { display: flex; align-items: center; gap: 9px; }
 .bar-inner, .panel-head, .dialog-title, .option, #tabs { justify-content: space-between; }
 .bar-inner { min-height: 69px; }
@@ -54,8 +54,6 @@ nav { gap: 22px; }
 .title-row { gap: 14px; flex-wrap: wrap; }
 h1 { font-size: clamp(25px, 2.55vw, 32px); font-weight: 710; line-height: 1.23; letter-spacing: -.041em; }
 .intro p { color: var(--muted); margin-top: 7px; letter-spacing: -.15px; }
-.experiment { color: #714a17; border: 1px solid #edd8ab; background: #fffaed; border-radius: 30px; font-size: 12px; font-weight: 540; gap: 5px; padding: 2px 9px; }
-.experiment .icon { width: 14px; height: 14px; }
 .workspace { display: grid; grid-template-columns: minmax(0,1fr) clamp(376px, 33vw, 411px); gap: 22px; align-items: start; }
 .panel { border: 1px solid var(--line); border-radius: 15px; background: white; box-shadow: 0 2px 4px #172f5c05, 0 5px 16px #172f5c03; }
 .panel-head { min-height: 59px; padding: 10px var(--pad); border-bottom: 1px solid #e5eaf2; flex-wrap: wrap; }
@@ -97,8 +95,6 @@ select:enabled:hover { border-color: #849dca; }
 input[type="radio"] { width: 17px; height: 17px; flex: none; accent-color: var(--blue); margin-top: 2px; }
 .mode-title { font-size: 14px; font-weight: 620; letter-spacing: -.15px; flex-wrap: wrap; gap: 5px 8px; }
 .badge { font-weight: 570; border-radius: 5px; font-size: 10.5px; line-height: 1.65; letter-spacing: 0; padding-inline: 6px; color: #204ebf; background: #dfe9ff; }
-.beta { color: #6346a1; background: #f1ecfc; }
-.test { color: #4f607a; background: #edf1f7; }
 .description { color: var(--muted); display: block; margin-top: 3px; font-size: 12.5px; letter-spacing: -.13px; }
 details, #strip-message { border-top: 1px solid var(--line); margin-top: 19px; }
 summary { padding: 16px 0; font-size: 13.5px; font-weight: 580; list-style: none; }

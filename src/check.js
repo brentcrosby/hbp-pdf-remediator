@@ -1071,7 +1071,7 @@ export async function scan(input) {
   rule(
     syntax,
     'boundary',
-    'Other features outside the supported test set',
+    'Features outside the scope of local checks',
     'Scope',
     'untested',
     'Includes multimedia, scripts, full font validation, forms, alternate language accuracy and complex PDF features. No PAC verdict is produced.',
