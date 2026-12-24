@@ -591,7 +591,7 @@ function pdfName(entry) {
 function reportName(file) {
   return file.replace(/\.pdf$/i, '') + '-report.json'
 }
-function stem(value) {
+function stem(value, fallback = 'report') {
   const clean = value.replace(/\.pdf$/i, '')
     .replace(/[\\/:*?"<>|\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '_')
     .replace(/^[. ]+/, '').replace(/^(con|nul|prn|aux|com\d|lpt\d)\./i, '_$&')
@@ -602,7 +602,7 @@ function stem(value) {
     if (bytes > 210) break
     name += char
   }
-  return name.trim().replace(/[. ]+$/, '').replace(/^(con|nul|prn|aux|com\d|lpt\d)$/i, '_$&') || 'report'
+  return name.trim().replace(/[. ]+$/, '').replace(/^(con|nul|prn|aux|com\d|lpt\d)$/i, '_$&') || fallback
 }
 const reportData = entry => strToU8(JSON.stringify(entry.output.report, null, 2))
 byId('batch').onclick = () => {
@@ -619,7 +619,8 @@ byId('batch').onclick = () => {
       files[prefix + base] = entry.output.bytes
       if (zipReports.checked) files[prefix + reportName(base)] = reportData(entry)
     })
-    download(zipSync(files, { level: 0 }), zipReports.checked ? 'hbp-outputs-and-reports.zip' : 'hbp-outputs.zip', 'application/zip')
+    const zipName = stem(byId('zip-name').value.trim().replace(/(?:\.zip)+$/i, ''), 'complete')
+    download(zipSync(files, { level: 0 }), zipName + '.zip', 'application/zip')
   } catch (error) {
     notice('Could not create the ZIP. Download files individually. ' + message(error))
   }

@@ -96,9 +96,11 @@ def check(page, inputs, synthetic, axe):
           return false
         }''')
 
-    def download(selector):
+    def download(selector, expected_name=None):
         with page.expect_download() as saved:
             page.locator(selector).click()
+        if expected_name:
+            assert saved.value.suggested_filename == expected_name
         return saved.value.path().read_bytes()
 
     def mixed_folder(tagged):
@@ -223,12 +225,15 @@ def check(page, inputs, synthetic, axe):
             page.locator('#keep-glyph').click()
         scan(mode)
         page.locator('#zip-reports').uncheck()
-        with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
+        expect(page.locator('#zip-name')).to_have_value('complete')
+        with zipfile.ZipFile(io.BytesIO(download('#batch', 'complete.zip'))) as archive:
             assert len(archive.namelist()) == 2
             assert all(n.endswith('.pdf') for n in archive.namelist())
         page.locator('#zip-reports').check()
         pdfs = []
-        with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
+        page.locator('#zip-name').fill('Monterey 20261102.ZIP')
+        with zipfile.ZipFile(io.BytesIO(download('#batch', 'Monterey 20261102.zip'))) as archive:
+            page.locator('#zip-name').fill('complete')
             files = sorted(n for n in archive.namelist() if n.endswith('.pdf'))
             assert len(files) == 2 and len(archive.namelist()) == 4
             for index, name in enumerate(files):

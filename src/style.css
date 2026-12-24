@@ -305,3 +305,7 @@ dialog h2 { font-size: 20px; }
 #batch-title { margin: 3px 0 12px; color: #485979; font-size: 12px; line-height: 1.5; }
 #share-title { margin-right: 6px; color: var(--blue); font-weight: 620; }
 #share-status { font-weight: 600; }
+
+.zip-label { font-size: 13px; font-weight: 600; }
+.zip-field { display:flex; align-items:center; margin:6px 0 14px; gap:8px; color:#485979; font-size:14px; }
+#zip-name { flex:1; min-width:0; border:1px solid #8493af; border-radius:7px; padding:9px 10px; color:var(--ink); cursor:text; }
