@@ -2,7 +2,7 @@
 import { PDFDocument, PDFName, PDFString, StandardFonts, moveTo, lineTo, stroke, setLineWidth } from 'pdf-lib'
 
 export async function fixture(format = 'lump') {
-  if (!['lump', 'line'].includes(format)) throw new TypeError('Choose lump or line.')
+  if (!['lump', 'line', 'item'].includes(format)) throw new TypeError('Choose lump, item or line.')
   const lump = format === 'lump'
   const doc = await PDFDocument.create()
   const regular = await doc.embedFont(StandardFonts.Helvetica)
@@ -11,7 +11,7 @@ export async function fixture(format = 'lump') {
     page.drawText(text, { x, y: page.getHeight() - y, size, font })
   }
   const title = '2030/31-2035/36 Highway Bridge Program'
-  const intro = 'Synthetic ' + (lump ? 'lump sum backup' : 'line item') + ' report for accessibility testing.'
+  const intro = 'Synthetic ' + (lump ? 'lump sum backup' : format === 'item' ? 'lump sum item' : 'line item') + ' report for accessibility testing.'
   const cover = doc.addPage([792, 612])
   put(cover, title, 270, 88, 14, bold)
   put(cover, intro, 74, 115, 10)
@@ -30,6 +30,33 @@ export async function fixture(format = 'lump') {
   put(cover, 'Page 1', 715, 594)
   const page = doc.addPage([792, 612])
   put(page, title, 270, 28, 14, bold)
+  if (format === 'item') {
+    put(page, '9999', 120, 50, 10)
+    put(page, 'Example Metropolitan Planning Organization', 203, 50, 10, bold)
+    put(page, 'Number of Projects:', 107, 67, 10)
+    put(page, '3', 200, 67, 10)
+    put(page, 'Project Costs to be programmed under construction:', 59, 92, 10, bold)
+    const cols = ['Prior', '30/31', '31/32', '32/33', '33/34', '34/35', '35/36', 'Beyond', 'Total']
+    const data = [
+      ['Fed $', 1200, null, 400, null, null, null, null, null, 1600],
+      ['Local Match', null, 125, null, null, null, null, null, 80, 205],
+      ['LSSRP Bond', null, null, null, 2000, null, null, null, null, 2000],
+      ['Local AC', 100, -100, null, null, null, null, null, null, 0],
+      ['Total', 1300, 25, 400, 2000, null, null, null, 80, 3805]
+    ]
+    cols.forEach((s,i) => put(page, s, 199 + 64*i, 105))
+    data.forEach(([label, ...values],r) => {
+      const y = 122 + r*17
+      put(page, label, 159 - regular.widthOfTextAtSize(label, 8), y)
+      values.forEach((value,i) => {
+        if (value == null) return
+        const s = value.toLocaleString('en-US')
+        put(page, s, 226 + 64*i - regular.widthOfTextAtSize(s, 8), y)
+      })
+    })
+    put(page, 'Page 2', 715, 594)
+    return doc.save()
+  }
   put(page, intro, 74, 44, 10)
   put(page, 'District: 99   County: Example', 52, 72, 10)
   put(page, 'Responsible Agency', 27, 88, 10)

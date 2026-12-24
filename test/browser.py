@@ -23,6 +23,7 @@ import hashlib
 import io
 import json
 import subprocess
+import tempfile
 import threading
 import zipfile
 from contextlib import contextmanager
@@ -59,12 +60,12 @@ def site(offline):
             thread.join()
 
 
-def fixtures():
-    return [subprocess.check_output([
+def fixture(kind):
+    return subprocess.check_output([
         'node', '--input-type=module', '-e',
         "import {fixture} from './test/fixtures.js'; process.stdout.write(await fixture(process.argv[1]))",
         kind
-    ], cwd=ROOT) for kind in ('lump', 'line')]
+    ], cwd=ROOT)
 
 
 def check(page, inputs, synthetic, axe):
@@ -100,6 +101,74 @@ def check(page, inputs, synthetic, axe):
             page.locator(selector).click()
         return saved.value.path().read_bytes()
 
+    def mixed_folder(tagged):
+        page.locator('#clear').click()
+        page.locator('input[value="repair"]').check()
+        page.locator('#template').select_option('item')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'private-folder'
+            nested = root / 'private-subfolder'
+            nested.mkdir(parents=True)
+            (root / 'same.pdf').write_bytes(inputs[0])
+            (nested / 'same.pdf').write_bytes(fixture('item'))
+            (nested / 'tagged.PDF').write_bytes(tagged[1])
+            (nested / 'ignored.txt').write_text('non-PDF')
+            with page.expect_file_chooser() as pick:
+                page.locator('#browse-folder').click()
+            pick.value.set_files(str(root))
+            expect(page.locator('#count')).to_have_text('3')
+            expect(page.locator('#notice')).to_contain_text('Skipped 1 non-PDF')
+            expect(page.locator('#process')).to_be_enabled()
+            expect(page.locator('#process')).to_have_text('Process 1 PDF')
+            expect(page.locator('#queue')).to_contain_text('Lump Sum Item')
+            for label in ('private-folder', 'private-subfolder', 'ignored.txt'):
+                expect(page.locator('#queue')).not_to_contain_text(label)
+            page.locator('input[value="auto"]').check()
+            expect(page.locator('#template')).to_have_value('auto')
+            expect(page.locator('#template')).to_be_disabled()
+            expect(page.locator('#process')).to_have_text('Process 3 PDFs')
+            expect(page.locator('.file-state', has_text='Full auto-tagging')).to_have_count(2)
+            expect(page.locator('.file-state', has_text='Repair existing tags')).to_have_count(1)
+            scan('folder and mixed modes')
+            page.locator('#process').click()
+            expect(page.locator('#status')).to_contain_text('3 of 3 outputs ready', timeout=120000)
+            with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
+                names = archive.namelist()
+                assert len(names) == len(set(names)) == 6
+                assert not any('/' in n or '\\' in n or 'private-' in n for n in names)
+                assert sum(n.endswith('-same-fully-tagged.pdf') for n in names) == 2
+                routes = {}
+                for name in names:
+                    if not name.endswith('.pdf'):
+                        continue
+                    report = json.loads(archive.read(name[:-4] + '-report.json'))
+                    assert report['sha256'] == hashlib.sha256(archive.read(name)).hexdigest()
+                    assert report['tables'] == 1 and report['h1'] == 1
+                    routes[report['format']] = report['mode']
+                assert routes == {'lump': 'full', 'line': 'repair', 'item': 'full'}
+            # Add a second folder. A failed inspection and both untagged
+            # inputs must stay out of the next Repair-only ZIP.
+            extra = Path(tmp) / 'other'
+            extra.mkdir()
+            (extra / 'invalid.pdf').write_bytes(b'broken')
+            with page.expect_file_chooser() as pick:
+                page.locator('#add-folder').click()
+            pick.value.set_files(str(extra))
+            expect(page.locator('#count')).to_have_text('4')
+            expect(page.locator('#results')).to_contain_text('No output created')
+            expect(page.locator('#diagnostic-text')).to_contain_text('Failure category')
+            assert 'invalid.pdf' not in page.locator('#diagnostic-text').text_content()
+            page.locator('input[value="repair"]').check()
+            expect(page.locator('#template')).to_have_value('item')
+            page.locator('#template').select_option('auto')
+            page.locator('#process').click()
+            expect(page.locator('#status')).to_contain_text('1 of 1 outputs ready. 3 skipped.')
+            with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
+                assert len(archive.namelist()) == 2
+                assert any(n.endswith('-tagged-repaired.pdf') for n in archive.namelist())
+            page.locator('#clear').click()
+        print('Verified mixed 3-format folder, automatic routing, safe ZIP and skipped files')
+
     def run(mode, limited=False):
         page.locator(f'input[value="{mode}"]').check()
         page.locator('#process').click()
@@ -132,6 +201,7 @@ def check(page, inputs, synthetic, axe):
                 if mode == 'strip':
                     assert report['outputTags'] == 0 and ua['status'] == 'stripped'
                 else:
+                    assert report['options']['tables'] is (not limited)
                     assert report['h1'] == 1 and report['outputTags'] > 0
                     if limited:
                         assert report['limited'] and report['tables'] == 0
@@ -183,24 +253,81 @@ def check(page, inputs, synthetic, axe):
     expect(page.locator('#page')).to_contain_text('Page 2')
     page.locator('.file-control').nth(1).click()
     expect(page.locator('#canvas')).to_be_visible(timeout=30000)
+    expect(page.locator('#diagnostics > summary')).to_be_visible()
+    expect(page.locator('#diagnostic-text')).to_be_hidden()
     scan('preview')
     if synthetic:
         expect(page.locator('#process')).to_be_disabled()
-        load(run('full'))
+        # A blocked export after inspection should provide useful recovery
+        # guidance while leaving both the mode and the options usable.
+        page.locator('input[value="full"]').check()
+        page.locator('#template').select_option('lump')
+        page.locator('#process').click()
+        expect(page.locator('#status')).to_contain_text('1 of 2 outputs ready')
+        expect(page.locator('#results')).to_contain_text('No output created')
+        expect(page.locator('#results .verification')).to_contain_text('Auto-detect')
+        expect(page.locator('#diagnostic-text')).to_be_visible()
+        technical = page.locator('#diagnostic-text').text_content()
+        assert technical.endswith('Failure category · Template')
+        assert technical and all(s not in technical for s in (
+            'local-test-', 'TEST-8199', 'Example City', 'Test Creek', 'example.org', '1,200', 'template conflicts'))
+        # Stub both clipboard outcomes. Tests must leave the user's clipboard alone.
+        page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {
+            configurable: true, value: {writeText: async t => { window.testCopied = t }}
+        }) && true""")
+        page.locator('#copy-diagnostics').click()
+        expect(page.locator('#copy-feedback')).to_contain_text('Diagnostics copied')
+        assert page.evaluate('window.testCopied') == technical
+        page.evaluate("() => { navigator.clipboard.writeText = async () => { throw Error('denied') } }")
+        page.locator('#copy-diagnostics').click()
+        expect(page.locator('#copy-feedback')).to_contain_text('Ctrl+C')
+        assert page.evaluate("() => window.getSelection().toString().trim()") == technical.strip()
+        page.evaluate("() => { delete navigator.clipboard; delete window.testCopied }")
+        page.locator('.file-control').first.click()
+        expect(page.locator('#diagnostic-text')).to_be_hidden()
+        expect(page.locator('#copy-feedback')).to_be_empty()
+        page.locator('.file-control').nth(1).click()
+        expect(page.locator('#diagnostic-text')).to_be_visible()
+        scan('blocked export diagnostics')
+        page.locator('#template').select_option('auto')
+        tagged = run('full')
+        mixed_folder(tagged)
+        load(tagged)
     page.locator('input[value="repair"]').check()
+    page.locator('.file-control').nth(1).click()
     page.locator('#options summary').click()
+    expect(page.locator('#tables')).to_be_enabled()
+    expect(page.locator('#tables')).to_be_checked()
+    expect(page.locator('#tables-full')).to_be_hidden()
     page.locator('#tables').uncheck()
+    expect(page.locator('#option-count')).to_contain_text('4 of 9 on')
+    expect(page.locator('#option-note')).to_contain_text('Turn on Reconstruct tables')
     for key in ['running', 'numbers', 'decorative', 'order']:
         expect(page.locator('#' + key)).to_be_disabled()
+    page.locator('input[value="full"]').check()
+    expect(page.locator('#tables')).to_be_hidden()
+    expect(page.locator('#tables-full')).to_be_visible()
+    expect(page.locator('#tables-full')).to_contain_text('Always on')
+    expect(page.locator('#option-count')).to_contain_text('9 of 9 on')
+    scan('automatic table reconstruction')
+    page.locator('input[value="strip"]').check()
+    expect(page.locator('#options')).to_be_hidden()
+    expect(page.locator('#strip-message')).to_be_visible()
+    page.locator('input[value="repair"]').check()
+    expect(page.locator('#tables')).to_be_visible()
+    expect(page.locator('#tables')).to_be_enabled()
+    expect(page.locator('#tables')).not_to_be_checked()
     scan('options')
     run('repair', limited=True)
     page.locator('#tables').check()
+    expect(page.locator('#option-count')).to_contain_text('9 of 9 on')
     page.locator('#options summary').click()
     run('repair')
     load(run('strip'))
     expect(page.locator('.info').first).to_contain_text('Untagged')
     run('full')
     page.locator('#clear').click()
+    expect(page.locator('#diagnostic-text')).to_be_empty()
     page.locator('#files').set_input_files({'name': 'invalid.pdf', 'mimeType': 'application/pdf', 'buffer': b'broken'})
     expect(page.locator('#results')).to_contain_text('No output created')
     expect(page.locator('#process')).to_be_disabled()
@@ -214,7 +341,7 @@ def main():
     parser.add_argument('--offline', type=Path)
     parser.add_argument('--axe', type=Path)
     args = parser.parse_args()
-    inputs = [path.read_bytes() for path in args.originals] if args.originals else fixtures()
+    inputs = [path.read_bytes() for path in args.originals] if args.originals else [fixture(k) for k in ('lump', 'line')]
     errors = []
     with site(args.offline) as url, sync_playwright() as pw:
         browser = getattr(pw, args.browser).launch(executable_path=args.executable)

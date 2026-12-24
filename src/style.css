@@ -76,8 +76,9 @@ h2 .icon { width: 20px; height: 20px; color: var(--blue); }
 .art { width: 190px; max-width: 68%; margin-bottom: 14px; }
 #dropzone h3 { font-weight: 665; font-size: 22px; letter-spacing: -.65px; }
 #dropzone p { color: var(--muted); margin: 4px 0 20px; font-size: 14px; }
-#browse { min-width: 148px; }
-#documents.over::after { content: "Drop PDFs to add them"; z-index: 2; inset: 9px; position: absolute; display: grid; place-content: center; pointer-events: none; font-weight: 650; background: #eff5fffa; border: 2px dashed var(--blue); color: var(--accent); border-radius: 12px; }
+#dropzone .group { justify-content: center; flex-wrap: wrap; }
+#file-actions { flex-wrap: wrap; }
+#documents.over::after { content: "Drop PDFs or folders to add them"; z-index: 2; inset: 9px; position: absolute; display: grid; place-content: center; pointer-events: none; font-weight: 650; background: #eff5fffa; border: 2px dashed var(--blue); color: var(--accent); border-radius: 12px; }
 .formats { justify-content: center; padding: 21px 0; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
 .chip { background: #f5f7fb; color: #3e4f6a; padding: 5px 9px; gap: 6px; font-weight: 530; border-radius: 6px; }
 .chip .icon { width: 15px; height: 15px; color: #5b7299; }
@@ -111,6 +112,8 @@ details[open] > summary .icon { transform: rotate(180deg); }
 .option input { width: 18px; height: 18px; accent-color: var(--blue); flex: none; }
 .option:has(input:disabled) { color: #606f86; cursor: not-allowed; }
 .option input:disabled { cursor: not-allowed; }
+#tables-full { cursor: default; }
+#tables-full .badge { font-size: 12px; }
 #option-note { background: #f3f6fb; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; }
 #option-note, #strip-message, #eligibility, #status { font-size: 13px; color: var(--muted); }
 #strip-message { padding: 15px 0; }
@@ -148,6 +151,10 @@ dialog h2 { font-size: 20px; }
 .tab { min-height: 49px; padding: 2px 0 0; border-bottom: 2px solid transparent; }
 .tab[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 #batch { margin: 6px 0; }
+#diagnostics { margin: 0; padding-inline: var(--pad); border-top: 0; border-bottom: 1px solid var(--line); }
+#diagnostics summary { padding-block: 11px; }
+#diagnostic-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: #364a65; line-height: 1.65; }
+#diagnostics .group { margin-block: 10px 14px; font-size: 12.5px; flex-wrap: wrap; color: var(--muted); }
 #viewer { background: #eef1f7; padding-bottom: 16px; }
 #preview-tools { justify-content: center; font-size: 12.5px; padding: 6px; }
 #zoom { margin-left: 8px; font-size: 12.5px; }
@@ -256,8 +263,8 @@ dialog h2 { font-size: 20px; }
   .panel-head { min-height: 49px; }
   .panel-head h2 { font-size: 15px; gap: 6px; }
   #file-actions { gap: 9px; }
-  #file-actions .plain, #add { font-size: 12px; }
-  #add { padding-inline: 6px; }
+  #file-actions button { font-size: 12px; }
+  #file-actions .button { padding-inline: 6px; }
   .formats > :first-child { width: 100%; text-align: center; }
   .mode { padding: 11px 9px; gap: 8px; }
   .secure { font-size: 12px; }

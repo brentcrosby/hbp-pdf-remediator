@@ -1,5 +1,6 @@
 import { readPage, get } from './streams.js'
 import {
+  drop,
   inspectTree,
   metadata,
   load,
@@ -15,13 +16,14 @@ import { layout } from './layout.js'
 import { writeStructure, preserveStructure } from './structure.js'
 import { scan } from './check.js'
 import { finishUa, verifyIdentification } from './ua.js'
+import { normalizeCID, verifyPreservedResources } from './features.js'
 export { inspect } from './document.js'
 
 // The remediator mutates a separate in-memory document. Always rescan the
 // original bytes and the serialized copy rather than trusting the repair plan.
 async function auditCopies(input, output, report, progress, recheck) {
   const started = performance.now()
-  report.version = '0.3.0'
+  report.version = '0.4.0'
   report.sha256 = null
   report.pac3Executed = false
   for (const [field, bytes, description, fraction] of [
@@ -118,7 +120,7 @@ function verifyPlan(plan, runs) {
   if (headers.some((x) => !ids.has(x)) || seen.size !== runs.length || !runs.every((t) => seen.has(t)))
     throw Error('Unmatched text or header associations. Export stopped.')
 }
-async function verify(bytes, doc, report, parsed, options, identified = false) {
+async function verify(bytes, doc, report, parsed, options, preserved, identified = false) {
   const result = await load(bytes),
     tree = inspectTree(result),
     strip = report.mode === 'strip'
@@ -152,6 +154,7 @@ async function verify(bytes, doc, report, parsed, options, identified = false) {
     }
   }
   verifyIdentification(result, identified)
+  verifyPreservedResources(result, preserved)
   const ids = new Set()
   for (const [i, p] of result.getPages().entries()) {
     const q = doc.getPage(i)
@@ -162,16 +165,17 @@ async function verify(bytes, doc, report, parsed, options, identified = false) {
     )
       throw Error('Page or annotation count mismatch.')
     if (report.limited) continue
+    const reread = readPage(p, i, strip)
+    if (JSON.stringify(reread.layerEvents) !== JSON.stringify(parsed[i].layerEvents))
+      throw Error('Layer boundaries changed on page ' + (i + 1) + '. Export stopped.')
     if (strip) {
       if (
         value(p.node, 'StructParents') != null ||
         annotations(p).some((a) => value(a.dict, 'StructParent') != null)
       )
         throw Error('Stale structural parent.')
-      const check = readPage(p, i, true)
-      if (check.markedCount) throw Error('Obsolete marked content was retained.')
+      if (reread.markedCount) throw Error('Obsolete marked content was retained.')
     } else {
-      const reread = readPage(p, i)
       if (reread.runs.length !== parsed[i].runs.length || reread.paint.length !== parsed[i].paint.length)
         throw Error('Content operation count mismatch.')
       for (const [j, t] of reread.runs.entries()) {
@@ -202,7 +206,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
   onProgress(0.02, 'Inspecting the original PDF')
   const doc = await load(bytes),
     tree = inspectTree(doc)
-  preflight(doc, strip)
+  const preserved = preflight(doc, strip)
   if (mode === 'repair' && !tree.root)
     throw Error('No existing tag tree. Auto-tag a copy in Acrobat or select Full Auto-Tagging.')
   if (mode === 'full' && tree.root)
@@ -249,6 +253,11 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
     manual: [],
     options
   }
+  report.catalogChecks = { emptyIndexesRemoved: preserved.empty, layerGroups: preserved.layers,
+    attachmentsRetained: preserved.attachments, pageFormsRetained: preserved.forms }
+  if (preserved.layers) report.manual.push('Layer settings retained. Compare default visibility and print views in Acrobat.')
+  if (preserved.attachments) report.manual.push('Attached or associated files were retained. Check attachments separately.')
+  if (preserved.forms) report.manual.push('Page forms retained. Check backgrounds against the accessible text.')
   if (strip) {
     onProgress(0.5, 'Removing structural associations')
     stripTags(doc, parsed)
@@ -280,6 +289,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
       options,
       report
     )
+    if (options.tables && options.metadata) report.cidRegistriesReconciled = normalizeCID(doc)
     metadata(doc, options.metadata ? title : null)
     if (!report.limited && mode === 'repair') {
       report.amountRunsRecovered = runs
@@ -301,12 +311,17 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
       'Confirm each financial row against its source and fiscal year, including empty cells and negative values.'
     )
   }
+  if (!report.limited) {
+    // Named dictionaries can be shared across pages. Delay cleanup until
+    // every occurrence has been resolved and any text attributes preserved.
+    for (const page of parsed) for (const prop of page.namedIds) drop(prop, 'MCID')
+  }
   onProgress(0.76, 'Saving a new PDF copy')
   const out = await save(doc)
   onProgress(0.84, 'Reopening and checking the export')
-  await verify(out, doc, report, parsed, options)
+  await verify(out, doc, report, parsed, options, preserved)
   const finalBytes = await auditCopies(bytes, out, report, onProgress,
-    candidate => verify(candidate, doc, report, parsed, options, true))
+    candidate => verify(candidate, doc, report, parsed, options, preserved, true))
   report.timeMs = Math.round(performance.now() - start)
   onProgress(1, 'Export ready for review')
   return { bytes: finalBytes, report }

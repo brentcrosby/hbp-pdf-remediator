@@ -10,6 +10,10 @@ User files are read through the browser file API. PDF.js receives a private byte
 
 ## What stays on the device
 
+Folder selection includes subfolders. A browser may describe the picker as an upload. The page reads selected files locally and skips non-PDF files. Folder paths are omitted from the displayed queue, report names and ZIP entries. Check the queue and remove any PDFs you did not intend to process.
+
+**Copy diagnostics** writes only fixed technical labels, counts and any failure category shown in the diagnostic panel to the clipboard. It excludes filenames, report text, metadata values, attachment labels, layer titles and raw errors. The app never submits the diagnostics. Review them before sharing and consider any clipboard syncing on your device. Full JSON reports and ZIP downloads require the same care as the source documents.
+
 Original files remain untouched. The queue and output bytes are held in memory. There is no app-level persistent storage, localStorage, IndexedDB or service worker. Removing a document drops its queue entry. Close the tab to release the workspace. This is not a guaranteed secure memory wipe.
 
 Local preflight reads the original and exported bytes. When available, the browser computes the output SHA-256 locally to match the exported file to your checker run. Reports include findings and may contain excerpts. Optional PAC version, counts and typed notes are held in memory for that export and included in individual JSON reports and batch ZIPs. These fields are never sent to a checker, server or analytics service by the application. Save a local copy before processing again.

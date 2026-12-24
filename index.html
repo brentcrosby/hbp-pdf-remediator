@@ -66,9 +66,11 @@
           <div id="file-actions" class="group" hidden>
             <button class="plain" id="clear">Clear all</button>
             <button class="button small" id="add"><svg class="icon"><use href="#plus"/></svg>Add files</button>
+            <button class="button small" id="add-folder"><svg class="icon"><use href="#folder"/></svg>Add folder</button>
           </div>
         </div>
         <input id="files" type="file" multiple accept=".pdf,application/pdf" aria-label="Select PDF files" hidden>
+        <input id="folders" type="file" webkitdirectory multiple aria-label="Select a folder of PDFs" hidden>
         <div id="empty">
           <div id="dropzone">
             <svg class="art" viewBox="0 0 200 140" aria-hidden="true">
@@ -96,13 +98,17 @@
               <path d="M35 40h10M40 35v10m119 10h13m-6.5-6.5v13" stroke="#95b5f8" stroke-linecap="round" stroke-width="2.4"/>
               <circle cx="33" cy="94" r="2.8" fill="#c1d4fa"/><circle cx="153" cy="19" r="3" fill="#a6c4f7"/>
             </svg>
-            <h3>Drop PDF files here</h3>
-            <p>Select one or more reports to get started.</p>
-            <button class="button primary" id="browse"><svg class="icon"><use href="#folder"/></svg>Browse files</button>
+            <h3>Drop PDFs or a folder here</h3>
+            <p>Includes PDFs in subfolders. Other files are skipped.</p>
+            <div class="group">
+              <button class="button primary" id="browse"><svg class="icon"><use href="#file"/></svg>Browse files</button>
+              <button class="button" id="browse-folder"><svg class="icon"><use href="#folder"/></svg>Choose folder</button>
+            </div>
           </div>
           <div class="formats">
             <span>Supported formats</span>
             <span class="chip"><svg class="icon"><use href="#table"/></svg>Lump Sum Backup</span>
+            <span class="chip"><svg class="icon"><use href="#table"/></svg>Lump Sum Item</span>
             <span class="chip"><svg class="icon"><use href="#lines"/></svg>Line Item</span>
           </div>
         </div>
@@ -115,6 +121,14 @@
             </div>
             <button class="button small" id="batch" hidden><svg class="icon"><use href="#download"/></svg>Download ZIP</button>
           </div>
+          <details id="diagnostics" hidden>
+            <summary>PDF diagnostics<svg class="icon"><use href="#down"/></svg></summary>
+            <p id="diagnostic-text" tabindex="-1"></p>
+            <div class="group">
+              <button class="button small" id="copy-diagnostics">Copy diagnostics</button>
+              <span id="copy-feedback" role="status" aria-atomic="true"></span>
+            </div>
+          </details>
           <div id="viewer">
             <div id="preview-tools">
               <button id="previous" class="plain square" aria-label="Previous page"><svg class="icon"><use href="#prev"/></svg></button>
@@ -140,6 +154,7 @@
             <select id="template">
               <option value="auto">Auto-detect</option>
               <option value="lump">Lump Sum Backup</option>
+              <option value="item">Lump Sum Item</option>
               <option value="line">Line Item</option>
             </select>
             <svg class="icon"><use href="#down"/></svg>
@@ -151,8 +166,12 @@
               <span><span class="mode-title">Repair existing tags <span class="badge">Recommended</span></span><span class="description">Fix tags on a PDF already tagged in Acrobat.</span></span>
             </label>
             <label class="mode">
+              <input type="radio" name="mode" value="auto">
+              <span><span class="mode-title">Auto <span class="badge">Mixed batch</span></span><span class="description">Detect each format. Repair tagged PDFs and use experimental Full auto-tagging for untagged PDFs.</span></span>
+            </label>
+            <label class="mode">
               <input type="radio" name="mode" value="full">
-              <span><span class="mode-title">Full auto-tagging <span class="badge beta">Experimental</span></span><span class="description">Build tags from an untagged report.</span></span>
+              <span><span class="mode-title">Full auto-tagging <span class="badge beta">Experimental</span></span><span class="description">For untagged reports. Always reconstructs tables.</span></span>
             </label>
             <label class="mode">
               <input type="radio" name="mode" value="strip">
@@ -183,11 +202,14 @@
     <p>The web edition requests static app files from the site host. The standalone HTML edition bundles those files for offline use. No account is needed.</p>
     <p>Your PDFs, filenames, text and metadata stay on this device. All inspection, rendering, tagging and packaging run in the browser. The app has no analytics, external AI services, backend or document database.</p>
     <p>Removing a file or closing this tab clears it from the workspace. Downloaded copies and reports remain on your device and may contain document details, local findings and any PAC 3 notes you enter. Store and share them with care.</p>
+    <p>Copy diagnostics puts only the displayed technical checks on your clipboard. Review those details before sharing. Your device may sync its clipboard.</p>
     <p>This is an independent experiment. Use public test documents and follow your organization’s rules for handling files.</p>
   </dialog>
   <dialog id="guide" aria-labelledby="guide-title">
     <div class="dialog-title"><h2 id="guide-title">Testing guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
-    <p>Use a separate run for each HBP format. Start with Lump Sum Backup. Line Item funding history needs particular attention.</p>
+    <p>Choose files or a folder containing Lump Sum Backup, Lump Sum Item and Line Item reports. Subfolders are included. Your browser may call this an upload. All processing stays on this device.</p>
+    <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes each successful PDF and its JSON report from the latest run.</p>
+    <p>In <strong>Repair existing tags</strong>, open Remediation options to turn <strong>Reconstruct tables</strong> on or off. Leave it on for funding tables. Full auto-tagging always builds the tables because the input has no tags. Strip tags creates an untagged copy and skips table repair.</p>
     <ol>
       <li><strong>Create a baseline.</strong> Open the original, choose Strip tags and download the copy. Verify the missing structure and record checker findings.</li>
       <li><strong>Test repair.</strong> In Acrobat Pro, disable cloud-based auto-tagging under Preferences → Accessibility. Once local processing is confirmed, auto-tag the baseline, save a separate copy and import it here. Choose Repair existing tags and download the PDF and change report.</li>

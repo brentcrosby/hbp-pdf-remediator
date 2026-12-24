@@ -1,16 +1,19 @@
 # HBP PDF Accessibility Remediator
 
-An independent, experimental desktop browser tool for two Highway Bridge Program report layouts. No government affiliation or endorsement. Use public test documents and verify every result before relying on it.
+An independent, experimental desktop browser tool for three Highway Bridge Program report layouts. No government affiliation or endorsement. Use public test documents and verify every result before relying on it.
 
 ## Try it
 
-[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). Version 0.3 compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
+[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). Version 0.4 compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
 
-Select one or more reports or drop them on the Documents panel. Inspect the original pages and the detected format. Choose a mode and select **Process PDFs**. Review each result, save the new PDF and JSON report, or use **Download ZIP** for multiple results. The input is read-only.
+For a folder of **Lump Sum Backup**, **Lump Sum Item** and **Line Item** reports, choose **Choose folder** or drop the folder onto Documents. Subfolders are included. Check the file list before processing. Select **Auto** to repair tagged files and fully tag untagged files in the same run. Choose **Process PDFs**, then **Download ZIP**. Each successful PDF has a matching JSON report. Check for skipped files or errors before treating a batch as complete.
+
+You can also select individual PDFs. Inspect the original pages and the detected format. Choose a mode and select **Process PDFs**. Review each result, save the new PDF and JSON report, or use **Download ZIP** for multiple results. The input is read-only.
 
 | Mode | When to use it | What changes |
 | --- | --- | --- |
 | Repair existing tags | Recommended starting point for an Acrobat-tagged copy | Compares old associations to the layout, reuses compatible elements and corrects mismatched regions. Refreshes page markup and reverse indexes. |
+| Auto | A mixed batch | Detects each cover and routes by tag status. Always reconstructs tables. Never strips a tagged input. |
 | Full auto-tagging | Experimental. Use an untagged file. | Derives a new structure from original text and graphic operations. |
 | Strip tags | Creates a separate testing baseline | Removes structure, marked-content identifiers, reverse associations and previous PDF/UA identification. The result is deliberately inaccessible. |
 
@@ -18,21 +21,25 @@ Select one or more reports or drop them on the Documents panel. Inspect the orig
 
 The identifier is a conformance claim. Local checks alone cannot establish accessibility. Keep exports in testing until the technical and human reviews are complete. **Acrobat Pro and PAC 3 verification remain outstanding.** See [the test guide](TESTING.md) for official report links, the matched trial, remaining checks and finalization.
 
-## Results on the two published reports
+### Edited copies and diagnostics
 
-Both the repaired published originals and fully tagged baselines produced the following counts. Both public originals had existing tags. Neither is a fresh Adobe auto-tag test.
+An Acrobat save may leave layer settings or an attachment index even after tag removal. **PDF diagnostics** shows technical flags and a fixed failure category. Supported layers and passive attachments are preserved. A real portfolio requires opening its individual report. Strip can retain hidden text layers, while the tagging modes stop when visibility makes reading order uncertain. See [troubleshooting](PREFLIGHT.md#when-a-line-item-report-stops). Do not share a work PDF or full report to diagnose a technical flag.
 
-| Check | Lump Sum Backup | Line Item |
-| --- | ---: | ---: |
-| Pages | 32 | 8 |
-| Tables before → after | 5 → 147 | 14 → 9 |
-| Single H1 / linked annotations | 1 / 2 | 1 / 2 |
-| Financial values checked in cells | 1,002 | 194 |
-| Real blank data cells | 5,343 | 827 |
-| PDF/UA-1 identifier | Included | Withheld |
-| Remaining veraPDF UA-1 failed checks | 0 | 2 |
+## Results on the three AMBAG reports
 
-The nine Line Item tables include three multi-page Phase Funding Details histories. The engine found 46 previously unassociated monetary runs in the Lump Sum report. It retained all displayed figures, including 12 possible rounding or OCR discrepancies. Both tagged Lump Sum copies passed all 106 veraPDF UA-1 rules in the development test. An original page 6 font issue prevented automatic identification of the Line Item copies.
+Both the repaired published originals and fully tagged baselines produced the following counts. All three public originals had existing tags. A fresh Adobe auto-tag trial remains pending.
+
+| Check | Lump Sum Backup | Line Item | Lump Sum Item |
+| --- | ---: | ---: | ---: |
+| Pages | 32 | 8 | 2 |
+| Tables before → after | 5 → 147 | 14 → 9 | 1 → 1 |
+| Single H1 / linked annotations | 1 / 2 | 1 / 2 | 1 / 1 |
+| Financial values checked in cells | 1,002 | 194 | 35 |
+| Real blank data cells | 5,343 | 827 | 10 |
+| PDF/UA-1 identifier | Included | Withheld | Included |
+| Remaining veraPDF UA-1 failed checks | 0 | 2 | 0 |
+
+The nine Line Item tables include three multi-page Phase Funding Details histories. The engine found 46 previously unassociated monetary runs in the Lump Sum report. It retained all displayed figures, including 12 possible rounding or OCR discrepancies. The separate Lump Sum Item grid retained three one-dollar row discrepancies. Both remediation modes passed all 106 veraPDF UA-1 rules on these two lump sum formats. An original page 6 font issue prevented automatic identification of the Line Item copies.
 
 ## Local setup
 
@@ -61,7 +68,7 @@ For a new public GitHub repository, **bash scripts/create-pages.sh** uses the ac
 
 ## Settings and limits
 
-- Automatic detection checks the cover. Manual selection requires corroborating report text and layout. A mismatch stops export.
+- Automatic detection checks the cover. Manual selection requires corroborating report text and layout. A mismatch stops export. Auto selects the template separately for each document and uses the experimental Full route only for untagged inputs.
 - Default repair reconciles all known sections. Turning off table reconstruction in Repair selects a limited pass. It keeps the existing tag tree and page streams, handles an isolated main heading, summaries for exactly matched tables, existing link descriptions and document settings. It cannot fix a faulty grid or replace missing content associations. Full requires table reconstruction.
 - One H1 remains mandatory when optional heading corrections are off. Turning off reading-order correction uses source section order while keeping the title first and rows coherent. Disabled options can leave incomplete results. Use the defaults for comparison.
 - Match failures stop the affected file and allow the rest of the batch to continue. Unknown figures, unrecognized grids and layouts, split amounts, new encodings and complex input types may require Acrobat. No OCR engine, font replacement, external link checking or automatic visual contrast assessment is included.

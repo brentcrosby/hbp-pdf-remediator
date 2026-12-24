@@ -1,7 +1,7 @@
 // Layout objects are a repair plan. An old element can be retained only when
 // its exact set of text-show operations agrees with that plan.
 import { PDFRef, PDFString, PDFDict } from 'pdf-lib'
-import { N, get, raw, list } from './streams.js'
+import { N, get, raw, list, operators, decode } from './streams.js'
 import { annotations, drop, key, name, str, value } from './document.js'
 const isHeading = (r) => /^H[1-6]$/.test(r)
 const span = (role, kids, props) => ({ role, kids, ...props })
@@ -271,7 +271,59 @@ function allocate(page, tree, report) {
     }
   return parents
 }
-function checkDrawing(t, page) {
+// Acrobat Paper Capture sometimes keeps the scan and its previous invisible
+// text together inside a static page-sized form. This narrow case is a
+// background only when a separate, page-level OCR layer was actually read.
+// Never traverse into a form to re-tag its hidden duplicate.
+function scanBackground(obj, page) {
+  const d = obj.dict
+  const numbers = key => list(get(d, key)).map(x => d.context.lookup(x)?.asNumber?.())
+  if (numbers('BBox').join() !== '0,0,792,612' ||
+    (raw(d, 'Matrix') && numbers('Matrix').join() !== '1,0,0,1,0,0') ||
+    raw(d, 'Group') || raw(d, 'OC') || raw(d, 'StructParents')) return false
+  let invisible = false, images = 0, text = 0, marks = 0, transform
+  const stack = []
+  for (const {op, args} of operators(decode(obj))) {
+    if (op === 'q') stack.push([invisible, transform])
+    else if (op === 'Q') {
+      if (!stack.length) return false
+      ;[invisible, transform] = stack.pop()
+    } else if (op === 'cm') {
+      // Old scan backgrounds sometimes contain clipped outlines after
+      // the image. Allow nonpainting paths but never another image under
+      // an unverified chain of transforms.
+      if (transform && !images) return false
+      transform = transform ? [] : args.map(x => Number(x.raw))
+    } else if (op === 'Do') {
+      const image = get(get(get(d, 'Resources'), 'XObject'), args[0].raw.slice(1))
+      if (name(get(image?.dict, 'Subtype')) !== 'Image' || !transform) return false
+      const [a,b,c,h,x,y] = transform
+      if (b || c) return false
+      if (Math.abs(a-792) <= 2 && Math.abs(h-612) <= 2 && Math.abs(x)+Math.abs(y) <= 2) images++
+      else if (!(a > 0 && a < 80 && h > 0 && h < 30 && page.runs.some(r =>
+        r.invisible && /^(new|change)!$/i.test(r.text.trim()) &&
+        r.x >= x && r.x < x+a && page.height-r.y >= y && page.height-r.y < y+h))) return false
+    } else if (op === 'Tr') invisible = +args[0].raw === 3
+    else if (['Tj','TJ',"'",'"'].includes(op)) {
+      if (!invisible) return false
+      text++
+    } else if (op === 'BDC') {
+      const tag = args[0]?.raw, fields = args[1]?.items
+      if (!fields || fields.some(a => ['/MCID','/ActualText','/Alt','/OC'].includes(a.raw))) return false
+      if (tag === '/Artifact') {
+        if (fields.some((a,i) => !(i%2) && !['/BBox','/Type','/Attached','/Subtype'].includes(a.raw))) return false
+      } else if (tag !== '/Suspect' && (fields.length ||
+        !['/P','/H','/LBody','/Lbl','/Link','/ExtraCharSpan','/Figure'].includes(tag))) return false
+      marks++
+    } else if (op === 'BMC' && args[0]?.raw === '/Artifact') marks++
+    else if (op === 'EMC') { if (!marks--) return false }
+    else if (images && ['m','l','c','h','n','re','W'].includes(op)) continue
+    else if (!'TL BT ET Tc Tw Ts Tz Tf Tm Td TD T*'.split(' ').includes(op)) return false
+  }
+  return !stack.length && !marks && images === 1 && text > 0
+}
+
+function checkDrawing(t, page, resources) {
   if (t.op === 'Do') {
     const [a, b, c, d, x, y] = t.matrix
     const scan =
@@ -291,7 +343,29 @@ function checkDrawing(t, page) {
         page.height - r.y >= y &&
         page.height - r.y <= y + d
     )
-    return scan || flag
+    const obj = get(get(resources, 'XObject'), t.name?.slice(1))
+    if (name(get(obj?.dict, 'Subtype')) === 'Form') {
+      return page.runs.length > 12 && page.runs.every(r => r.invisible) &&
+        t.matrix.join() === '1,0,0,1,0,0' && scanBackground(obj, page)
+    }
+    return name(get(obj?.dict, 'Subtype')) === 'Image' && (scan || flag)
+  }
+  // FileMaker paths can stroke the outer rectangle and the horizontal /
+  // vertical grid lines together. Do not accept arbitrary painted graphics.
+  if (/\bre\b/.test(t.path)) {
+    const ops = [...operators(t.path)]
+    if (ops[0].op !== 're' || ops.at(-1).op !== t.op) return false
+    const [x,y,w,h] = ops[0].args.map(a => Number(a.raw))
+    if (![x,y,w,h].every(Number.isFinite) || w <= 0 || h <= 0) return false
+    if (t.op === 'f' || t.op === 'f*') return ops.length === 2 && w <= 160 && h <= 22
+    if (t.op !== 'S' || w < 400 || w > 792 || h > 180 || ops.length % 2) return false
+    for (let i = 1; i < ops.length - 1; i += 2) {
+      if (ops[i].op !== 'm' || ops[i+1].op !== 'l') return false
+      const [a,b] = ops[i].args.map(n => Number(n.raw))
+      const [c,d] = ops[i+1].args.map(n => Number(n.raw))
+      if (a !== c && b !== d) return false
+    }
+    return true
   }
   // Only rule lines and small rectangular backgrounds are expected.
   if (t.op === 'S' && /^\s*[-.\d]+ [-.\d]+ m\s+[-.\d]+ [-.\d]+ l\s+S$/.test(t.path)) return true
@@ -306,7 +380,7 @@ function checkDrawing(t, page) {
 }
 function markPage(doc, p, page, options, report) {
   for (const t of page.paint) {
-    if (!checkDrawing(t, page))
+    if (!checkDrawing(t, page, p.node.Resources()))
       throw Error(
         'Page ' + (t.page + 1) + ' contains an unexpected image or drawing. Review it for alternative text.'
       )
@@ -316,7 +390,8 @@ function markPage(doc, p, page, options, report) {
     if (!t.group) return options.decorative ? '/Artifact << /Type /Layout >> BDC\n' + cmd + '\nEMC' : cmd
     const g = t.group
     const begin = g.art
-      ? '/Artifact << /Type /Pagination /Subtype /' + t.owner.subtype + ' >> BDC'
+      ? t.owner.subtype === 'Layout' ? '/Artifact << /Type /Layout >> BDC'
+        : '/Artifact << /Type /Pagination /Subtype /' + t.owner.subtype + ' >> BDC'
       : '/' + t.owner.role + ' << /MCID ' + g.id + ' >> BDC'
     return (g.first === t ? begin + '\n' : '') + cmd + (g.last === t ? '\nEMC' : '')
   })

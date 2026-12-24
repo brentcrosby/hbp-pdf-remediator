@@ -295,14 +295,23 @@ export function tables({ nodes, rows: tables, stats, ctx, attribute, rule, known
       const centers = new Map(fiscal.map(h => [h.c, h.n.items[0].x + h.n.items[0].width / 2]))
       if (centers.size >= 4) for (const e of cells) {
         if (e.isTH || e.nc !== 1 || !centers.has(e.c)) continue
-        for (const run of e.n.items) {
-          if (!/^[-+−]?\$?\d+(,\d{3})*$/.test(run.text.trim())) continue
-          stats.fiscalPositions++
-          const x = run.x + run.width / 2
-          const gap = Math.abs(centers.get(e.c) - x)
-          if (gap > 40 || Array.from(centers.values()).some(v => Math.abs(v - x) + 4 < gap))
-            aligned(e.where + ' · check page ' + (1 + run.page))
+        const runs = e.n.items
+        if (!runs.length) continue
+        const value = runs.map(t => t.text.trim()).join('')
+        const first = runs[0], last = runs.at(-1)
+        // A single printed amount can be split into several OCR shows.
+        // Require adjacency before checking its combined bounding box.
+        const separated = runs.some((t, i) => i && (t.page !== first.page ||
+          Math.abs(t.y - first.y) >= 2 || Math.abs(t.x - runs[i-1].x - runs[i-1].width) >= 4))
+        if (separated || !/^[-+−]?\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) {
+          aligned(e.where + ' · verify the numeric content of this cell')
+          continue
         }
+        stats.fiscalPositions++
+        const x = (first.x + last.x + last.width) / 2
+        const gap = Math.abs(centers.get(e.c) - x)
+        if (gap > 40 || Array.from(centers.values()).some(v => Math.abs(v - x) + 4 < gap))
+          aligned(e.where + ' · check page ' + (1 + first.page))
       }
     }
     if (

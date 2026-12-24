@@ -106,6 +106,8 @@ export function uaDecision(report) {
   if (!options.metadata) return result('disabled', 'Document metadata updates are off.')
   if (limited || Object.values(options).includes(false))
     return withhold('Full remediation settings are required for automatic identification.')
+  if (report.catalogChecks?.attachmentsRetained || report.catalogChecks?.layerGroups)
+    return withhold('Retained layers or attached files need accessibility review.')
   if (!scan || !report.preflightBefore) return withhold('The input or export scan did not finish.')
   const { checks, stats } = scan
   const blocked = checks.filter(c => {

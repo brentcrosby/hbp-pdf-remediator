@@ -1,3 +1,4 @@
+import { cidPairs } from './features.js'
 import { glyphProbe } from './glyphs.js'
 // Independent, read-only subset for HBP reports. No PAC binaries or services.
 import { PDFArray, PDFDict, PDFString, PDFHexString, PDFStream } from 'pdf-lib'
@@ -628,6 +629,14 @@ export async function scan(input) {
     true,
     'Only direct single-character mappings in ToUnicode bfchar blocks.',
   )
+  const pairs = cidPairs(doc)
+  if (pairs.length) {
+    const mismatch = rule(fonts, 'cid-registry', 'Matching composite font and encoding registries', 'PDF/UA-1 7.21.3.1')
+    pairs.forEach(({ compatible }, i) => { if (!compatible) mismatch('Composite font ' + (i + 1)) })
+  }
+  if (pairs.some(({child}) => raw(get(child, 'FontDescriptor'), 'CIDSet')))
+    rule(fonts, 'cid-set', 'Embedded font subset CIDSet needs external verification', 'PDF/UA-1 7.21.4.2',
+      'untested', 'Compare the CIDSet to the embedded glyph outlines in veraPDF. The browser preserves the original subset.')
   const glyphs = glyphProbe(rule, stats)
   const visibleFont = new Set(),
     fontSeen = new Set(),
@@ -640,7 +649,7 @@ export async function scan(input) {
     'Page text extraction for this report layout',
     'Scope',
     true,
-    'Only horizontal simple WinAnsi report layouts are supported.',
+    'Supports horizontal WinAnsi and verified two-byte identity mappings.',
     'review',
   )
   let skippages = false,
@@ -717,14 +726,12 @@ export async function scan(input) {
           glyphs.show(font, args.at(-1), where + ' · MCID ' + (mc?.id ?? 'absent'))
           if (mode !== 3 && !visibleFont.has(font)) {
             visibleFont.add(font)
-            const d = get(font, 'FontDescriptor'),
-              sub = name(get(font, 'Subtype'))
-            if (
-              ['TrueType', 'Type1', 'MMType1'].includes(sub) &&
-              !['FontFile', 'FontFile2', 'FontFile3'].some((k) => get(d, k) instanceof PDFStream)
-            )
+            const actual = name(get(font, 'Subtype')) === 'Type0' ?
+              get(font, 'DescendantFonts')?.lookup?.(0) : font
+            const d = get(actual, 'FontDescriptor'), sub = name(get(actual, 'Subtype'))
+            if (!['TrueType', 'Type1', 'MMType1', 'CIDFontType2', 'CIDFontType0'].includes(sub)) partial = true
+            else if (!['FontFile', 'FontFile2', 'FontFile3'].some((k) => get(d, k) instanceof PDFStream))
               embed(where + ' · ' + name(get(font, 'BaseFont')))
-            else if (!['TrueType', 'Type1', 'MMType1'].includes(sub)) partial = true
           }
           if (!fontSeen.has(font)) {
             fontSeen.add(font)
@@ -860,6 +867,25 @@ export async function scan(input) {
     known && !!h1n,
     'review',
   )
+  // Paper Capture may split 29/30 into separate glyphs. A lone zero
+  // remains a candidate dollar value unless the entire fiscal sequence
+  // is present and the same year is a header in that physical column.
+  function fiscalGlyph(t) {
+    if (!t.invisible || t.text.trim() !== '0') return false
+    const row = details[t.page].filter(r => r.invisible && Math.abs(r.y - t.y) < 1.5)
+      .sort((a,b) => a.x - b.x)
+    const chars = row.flatMap(r => Array.from(r.text.trim(), c => ({ c, r })))
+    const header = /Prior((?:\d{2}\/\d{2}){2,})BeyondTotal/i.exec(chars.map(x => x.c).join(''))
+    if (!header) return false
+    const start = header.index + 5, pos = chars.findIndex(x => x.r === t) - start
+    if (pos < 0 || pos >= header[1].length) return false
+    const years = header[1].match(/\d{2}\/\d{2}/g)
+    if (!years.every((y,i) => (+y.slice(0,2)+1)%100 === +y.slice(-2) &&
+        (!i || years[i-1].slice(-2) === y.slice(0,2)))) return false
+    const col = Math.floor(pos / 5)
+    return nodes.some(n => n.role === 'TH' && n.items.map(r => r.text.trim()).join('') === years[col] &&
+      Math.abs(n.items[0].x - chars[start+col*5].r.x) < 6)
+  }
   const money = rule(
     content,
     'amounts',
@@ -871,6 +897,7 @@ export async function scan(input) {
   )
   for (const t of details.flat())
     if (t?.page > 0 && /^[-+−]?\$?(?:\d{1,3}(,\d{3})+(\.\d+)?|0)$/.test(t.text.trim())) {
+      if (fiscalGlyph(t)) continue
       stats.amountRuns++
       const node = byMC.get(key(t.page, t.old))
       if (!parentOf(node, 'TD'))
@@ -1049,7 +1076,7 @@ export async function scan(input) {
   )
   checks.sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group))
   return {
-    version: '0.3.0',
+    version: '0.4.0',
     pac3Executed: false,
     tool: 'HBP independent preflight',
     format,

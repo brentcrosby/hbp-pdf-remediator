@@ -22,7 +22,9 @@ for (const format of ['lump', 'line']) {
       const b = await fixture(format),
         before = b.slice(),
         source = await load(b)
-      assert.deepEqual(await inspect(b), { format, pages: 2, tags: 0, tagged: false })
+      const { diagnostics, ...info } = await inspect(b)
+      assert.deepEqual(info, { format, pages: 2, tags: 0, tagged: false })
+      assert.ok(diagnostics.length > 0)
       await assert.rejects(processPDF(b), /No existing/)
       const out = await full(b)
       assert.deepEqual(b, before)
@@ -73,7 +75,7 @@ for (const format of ['lump', 'line']) {
       assert.equal(preserved.report.tables, 0)
       const baseline = await processPDF(out.bytes, { mode: 'strip' })
       const stripped = await load(baseline.bytes)
-      assert.deepEqual(await inspect(baseline.bytes), { format, pages: 2, tags: 0, tagged: false })
+      assert.deepEqual(await inspect(baseline.bytes), { ...info, diagnostics })
       assert.deepEqual(readText(stripped), readText(source))
       for (const p of stripped.getPages()) {
         assert.equal(raw(p.node, 'StructParents'), undefined)
@@ -140,12 +142,12 @@ test('strip removes old XMP identification and preserves encoded semantics and l
   assert.equal([...operators(text)].filter((o) => o.op === 'Tj').length, 1)
 })
 
-test('unknown inputs, unsupported modes, layers and malformed streams stop safely', async () => {
+test('unknown inputs, unsupported modes, portfolios and malformed streams stop safely', async () => {
   const d = await PDFDocument.create()
   d.addPage([792, 612])
   await assert.rejects(full(await d.save()), /Unrecognized/)
-  d.catalog.set(N('OCProperties'), d.context.obj({}))
-  await assert.rejects(full(await d.save()), /Layers/)
+  d.catalog.set(N('Collection'), d.context.obj({ View: 'D' }))
+  await assert.rejects(full(await d.save()), /portfolio/)
   const b = await fixture()
   await assert.rejects(processPDF(b, { mode: 'full', template: 'line' }), /conflicts/)
   await assert.rejects(processPDF(b, { mode: 'full', tables: false }), /requires table/)
@@ -299,4 +301,122 @@ test('a failed read-back returns the untouched verified bytes and no claimed ID'
   assert.equal(report.pdfUa1.identified, false)
   assert.match(report.pdfUa1.reason, /Test read-back failure/)
   assert.equal(report.preflight.checks.find(c => c.id === 'ua-id').status, 'issue')
+})
+
+// Synthetic horizontal CID dictionaries for the layout reader. These are
+// parser tests only. They contain no font programs or report material.
+async function cidSample(fault = '') {
+  const doc = await PDFDocument.create(), ctx = doc.context, page = doc.addPage([792, 612])
+  const reg = d => ctx.register(ctx.obj(d))
+  const system = {
+    Registry: PDFString.of('Test'),
+    Ordering: PDFString.of('Identity'),
+    Supplement: 0
+  }
+  const stream = (s, attrs = {}) => ctx.register(ctx.flateStream(s, attrs))
+  const wmode = fault === 'vertical' ? 1 : 0
+  const map = stream([
+    'begincmap', '/CMapType 1 def', '/CMapName /DLIdent-H def', '/WMode ' + wmode + ' def',
+    '1 begincodespacerange', '<0000> <FFFF>', 'endcodespacerange',
+    '2 begincidrange', '<0000> <00FF> ' + (fault === 'shifted' ? 1 : 0),
+    '<0100> <FFFF> 256', 'endcidrange', 'endcmap'
+  ].join('\n'), {Type:'CMap', CMapName:'DLIdent-H', CIDSystemInfo:system, WMode:wmode})
+  const toUnicode = stream([
+    'begincmap', '/CMapType 2 def',
+    '1 begincodespacerange', '<0000> <FFFF>', 'endcodespacerange',
+    '2 beginbfchar', '<0010> <002D>', '<0020> <0020>', 'endbfchar',
+    '1 beginbfrange', '<0100> <0109> <0030>', 'endbfrange', 'endcmap'
+  ].join('\n'))
+  const descendant = reg({
+    Type:'Font', Subtype:'CIDFontType2', BaseFont:'TESTAA+Demo',
+    CIDSystemInfo:system, CIDToGIDMap:'Identity',
+    DW:250, W:[16,[300], 256,265,500]
+  })
+  const font = Encoding => reg({
+    Type:'Font', Subtype:'Type0', BaseFont:'TESTAA+Demo', DescendantFonts:[descendant],
+    Encoding, ...(fault === 'no-unicode' ? {} : {ToUnicode:toUnicode})
+  })
+  page.node.set(N('Resources'), ctx.obj({Font:{F0:font(map),F1:font('Identity-H')}}))
+  const amount = fault === 'truncated' ? '0010010101' : fault === 'unmapped' ? '001001010240' : '0010010101020105'
+  // Each code takes two bytes, including the space, so Tw cannot apply.
+  const ops = 'BT /F0 10 Tf 9 Tw 40 512 Td <' + amount + '> Tj ' +
+    '/F1 10 Tf [(\\000\\040) 50 <0100>] TJ ET'
+  page.node.set(N('Contents'), stream(ops))
+  return load(await doc.save())
+}
+
+test('DLIdent-H and Identity-H preserve signs, zeroes, byte boundaries, CID widths and TJ spacing', async () => {
+  const d = await cidSample()
+  const parsed = readPage(d.getPage(0), 0)
+  assert.deepEqual(parsed.runs.map(t => t.text), ['-125', ' 0'])
+  assert.deepEqual(parsed.runs.map(t => [t.x, t.y, t.width]), [[40, 100, 18], [58, 100, 7]])
+  const rendered = new TextDecoder().decode(parsed.render((_, code) => code))
+  assert.ok(rendered.includes('<0010010101020105> Tj'))
+  assert.ok(rendered.includes('[(\\000\\040) 50 <0100>] TJ'))
+})
+
+for (const defect of ['vertical','shifted','no-unicode','unmapped','truncated']) {
+  test('unsupported CID data stops layout without changing the page stream: ' + defect, async () => {
+    const d = await cidSample(defect), page = d.getPage(0)
+    assert.throws(() => readPage(page, 0))
+    // Strip is deliberately independent of text decoding.
+    const parsed = readPage(page, 0, true)
+    assert.equal(new TextDecoder().decode(parsed.render()), decode(get(page.node, 'Contents')))
+  })
+}
+
+test('Lump Sum Item is distinct from Backup in all three modes', async () => {
+  const plain = await fixture('item')
+  const info = await inspect(plain)
+  assert.equal(info.format, 'item')
+  assert.match(info.diagnostics[0], /Lump Sum Item/)
+  await assert.rejects(processPDF(plain, { mode: 'full', template: 'lump' }), /conflicts/)
+  const output = await processPDF(plain, { mode: 'full', template: 'item' })
+  const repaired = await processPDF(output.bytes, { mode: 'repair' })
+  for (const {bytes, report} of [output, repaired]) {
+    assert.equal(report.format, 'item')
+    assert.equal(report.h1, 1)
+    assert.equal(report.tables, 1)
+    assert.equal(report.links, 1)
+    assert.equal(report.preflight.stats.fiscalPositions, 17)
+    assert.equal(report.preflight.stats.emptyDataCells, 28)
+    const d = await load(bytes)
+    const tree = inspectTree(d), table = tree.nodes.find(t => t.role === 'Table')
+    assert.match(attr(table.d,'Summary'), /construction.*fiscal year.*Example Metropolitan/i)
+    assert.equal(table.kids.length, 6)
+    for (const [r, tr] of table.kids.entries()) {
+      assert.equal(tr.kids.length, 10)
+      for (const [c, cell] of tr.kids.entries()) {
+        assert.equal(cell.role, r && c ? 'TD' : 'TH')
+        if (cell.role === 'TH') assert.equal(attr(cell.d, 'Scope'), r ? 'Row' : 'Column')
+      }
+    }
+    const minus = readPage(d.getPage(1),1).runs.find(t => t.text.trim() === '-100')
+    assert.equal(tree.byMC.get(key(1,minus.old)), table.kids[4].kids[2])
+    assert.deepEqual(readText(d), readText(await load(plain)))
+  }
+  const blank = await processPDF(repaired.bytes, {mode:'strip'})
+  assert.deepEqual(await inspect(blank.bytes), info)
+})
+
+test('only reconcile the verified FileMaker registry pair when no other encoding shares it', async () => {
+  const { normalizeCID, cidPairs } = await import('../src/features.js')
+  const doc = await cidSample(), ctx = doc.context
+  const [first,other] = cidPairs(doc)
+  const info = reg => ctx.obj({Registry:PDFString.of(reg),Ordering:PDFString.of('Identity'),Supplement:0})
+  first.child.set(N('CIDSystemInfo'), info('Adobe'))
+  const src = '/Registry (Datalogics) def /Ordering (Identity) def /Supplement 0 def\n' + decode(first.enc)
+  const encoding = ctx.flateStream(src,{CMapName:'DLIdent-H',CIDSystemInfo:info('Datalogics')})
+  const fonts = ctx.enumerateIndirectObjects().map(([,o])=>o).filter(o=>String(get(o,'Subtype'))==='/Type0')
+  assert.equal(fonts.length,2)
+  assert.equal(first.child, other.child)
+  const ref = ctx.register(encoding)
+  fonts[0].set(N('Encoding'), ref)
+  assert.equal(normalizeCID(doc),0)
+  assert.equal(cidPairs(doc)[0].compatible,false)
+  fonts[1].set(N('Encoding'), ref)
+  assert.equal(normalizeCID(doc),1)
+  assert.ok(cidPairs(doc).every(p => p.compatible))
+  assert.equal(normalizeCID(doc),0)
+  assert.equal(decode(encoding),src)
 })

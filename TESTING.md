@@ -1,10 +1,10 @@
 # Testing the HBP PDF remediator
 
-**Acrobat Pro and PAC 3 have not been run.** The public PDFs already contain tags. Repairing those files exercises the repair engine, but a matched trial with fresh Acrobat auto-tags is still pending. Use Repair first when you have a tagged document. Full Auto-Tagging remains experimental.
+**Acrobat Pro and PAC 3 have not been run.** The three AMBAG samples already contain tags. Repairing those files exercises the repair engine, but a matched trial with fresh Acrobat auto-tags is still pending. Use Repair first when you have a tagged document. Full Auto-Tagging remains experimental.
 
-## Prepare two matched trials
+## Prepare matched trials for each template
 
-Download [Lump Sum Backup, October 13, 2025](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/ambag/dist05-associationofmonterelumpsumbackup-20251013.pdf) and [Line Item, March 18, 2026](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/ambag/dist05-associationofmonterelineitem-20260318.pdf). Keep PDFs, checker reports and logs outside the repository. Use a local folder without cloud syncing. Leave the originals untouched.
+Download [Lump Sum Backup, October 13, 2025](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/ambag/dist05-associationofmonterelumpsumbackup-20251013.pdf), [Lump Sum Item, March 18, 2026](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/ambag/dist05-associationofmonterelumpsumitem-20260318.pdf) and [Line Item, March 18, 2026](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/ambag/dist05-associationofmonterelineitem-20260318.pdf). Keep PDFs, checker reports and logs outside the repository. Use a local folder without cloud syncing. Leave the originals untouched.
 
 Repeat these steps for **each** format with automatic template detection and all remediation options enabled. Keep the PDF and JSON change report from each run. The short names below are local aliases for convenience.
 
@@ -26,7 +26,7 @@ Repeat these steps for **each** format with automatic template detection and all
 
 Browser users can skip setup. For developers, run `npm ci` and `npm test` at the repository root. Run `npm run dev` to make the browser exports locally. The independent PDF checks below use Python 3.12 and optionally [veraPDF CLI](https://docs.verapdf.org/cli/validation/) with its explicit PDF/UA-1 profile.
 
-The following shell example assumes one trial folder at `../trial`. Repeat it with the second folder. Set `VERA` to your executable or omit both `--vera` and its argument for project checks alone.
+The following shell example assumes one trial folder at `../trial`. Repeat it for each report format. Set `VERA` to your executable or omit both `--vera` and its argument for project checks alone.
 
 ```sh
 python3 -m venv ../hbp-venv
@@ -42,7 +42,32 @@ python test/validate.py "$D/original.pdf" "$D/published-repair.pdf" repair --pdf
 
 Skip the B command until Adobe input exists. Also compare B against A to identify any changes introduced by Acrobat. Inspect **both** `regressionPass` and `veraPDF.failures`. Exit status reflects project checks. A passing regression suite can coexist with unresolved PDF/UA issues. Use `--expect-ua yes` for an identified output and `--expect-ua no` for a withheld or stripped one. With `--expect-ua yes --vera`, a machine validation failure also fails the regression run. The default auto setting verifies any identifier it finds. Strip always forbids identification.
 
-## Local preflight in version 0.3
+## Version 0.4 folder regression
+
+1. Put the three public reports linked above into one local folder, plus a non-PDF file. Choose the folder in Documents. Confirm the non-PDF is skipped. Choose **Auto** and verify three Repair routes before processing.
+2. Select **Download ZIP**. Verify three PDFs and their matching JSON reports. Compare each report fingerprint to the corresponding exported PDF. The folders on disk must be unchanged.
+3. Repeat with two stripped inputs and one tagged file. Expect two Full routes and one Repair. Also test duplicate basenames in subfolders. The ZIP should retain all successful files with separate numeric prefixes. A blocked PDF must not contribute an old result to a new ZIP.
+4. Run the validator above on each output. Use the correct original for the mode. Review each report separately in PAC 3 and Acrobat.
+
+The offline Chromium folder runs with all three tagged AMBAG originals and with only Backup tagged produced six expected outputs. They matched the individually validated PDFs byte for byte. No external requests occurred. Separate synthetic cases cover empty indexes, named properties, visible and hidden layers, passive attachments, real portfolios, technical clipboard content and mixed batches.
+
+### Version 0.4 development results
+
+61 Node tests passed. The project checks below cover 36 public reports and 98 exports. Each input was stripped, each stripped file went through Full and every tagged original went through Repair. Independent checks compared text, financial cells, structure and links as applicable. All 1,011 exported pages matched the corresponding originals pixel for pixel at 96 dpi in both MuPDF and PDFium. These are development fixtures across the release cycle. Proprietary checkers and private work files were outside this test.
+
+| Public layout | Reports | Strip | Full | Repair | Matched pages per renderer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lump Sum Backup | 1 | 1 | 1 | 1 | 96 |
+| Lump Sum Item | 21 | 21 | 21 | 21 | 126 |
+| Line Item | 14 | 14 | 14 | 4 | 789 |
+
+The [public test list](#additional-public-samples) includes native FileMaker, shifted grids, OCR, different fiscal cycles and a Non-MPO layout. Full found 380 tables on the 375 original Line Item pages. All 21 Lump Sum Item editions had one table. Review OCR directly, especially the project count on the Merced sample.
+
+The independent veraPDF 1.30.4 PDF/UA-1 profile ran on all 62 tagged exports. Both Backup exports, 12 Lump Sum Item exports and four Line Item exports passed its machine checks. The other 44 had identification withheld. For 30 scanned Item exports the only failed rule was the missing identifier. Some Line Item editions also had source font problems including missing glyphs, Unicode mapping problems or an inconsistent embedded CIDSet. Verify the specific report before release.
+
+The AMBAG Lump Sum Item original had one undetermined table header association in veraPDF. Repair and Full each passed 106 rules. Both had two pages, one H1, five list items, one link, six table rows, 15 TH, 45 TD, 35 printed fiscal values including four negatives, and ten blank data cells. Three printed row totals differ by one dollar from the sum of displayed values. Original numbers remain unchanged.
+
+## Earlier preflight in version 0.3
 
 See [coverage and calibration](PREFLIGHT.md). After running the installed PAC 3, use **Results → Record PAC 3 results** on the exact export and download its JSON. Keep the official report separately. Check whether the normal download includes a PDF/UA-1 identifier. The application reports this separately from the manual PAC 3 observations.
 
@@ -61,7 +86,7 @@ The independent validator followed 3,600 explicit header references per tagged L
 
 Repair discarded 183 and 1,424 obsolete attribute fields, respectively. Poppler still produced 152 and 1,178 structure warnings about retained line height or border color attributes. The full outputs produced none. Treat these as compatibility observations for review with the installed checkers.
 
-## Recorded results
+## Earlier Backup and Line Item comparison
 
 The development run used veraPDF 1.30.4. Each cell below gives **failed rules / failed checks**. A failure count can include many instances of the same issue.
 
@@ -92,9 +117,10 @@ These counts are specific to these editions. The validator checks geometry again
 Run [Acrobat's checker](https://helpx.adobe.com/acrobat/desktop/make-pdfs-accessible/create-and-check-accessible-pdfs/create-verify-pdf-accessibility.html) under **Prepare for accessibility → Check for accessibility**, with applicable checks enabled. Then run the installed **PAC 3** on the same saved copy. [PAC's website](https://pac.pdf-accessibility.org/en) may offer a newer release. Record the actual version. Save both detailed reports before fixing anything.
 
 - Check permissions, text availability, document title and language, bookmarks, tag coverage, annotation tagging, tab order, encoding, headings, lists, table regularity and summaries. Review PAC's structure and screen reader previews alongside the [Matterhorn Protocol 1.1](https://pdfa.org/resource/the-matterhorn-protocol/).
-- Navigate by keyboard and screen reader. Confirm a single H1, logical H2/H3 nesting, eight numbered notes, both link labels and destinations, and project identifiers and descriptions before funding. Check contrast and meaningful figures visually. Confirm repeated headers and rules stay out of the reading order.
+- Navigate by keyboard and screen reader. Confirm a single H1, logical H2/H3 nesting, the correct numbered notes, link labels and destinations, and project identifiers and descriptions before funding. Check contrast and meaningful figures visually. Confirm repeated headers and rules stay out of the reading order.
 - In each table, compare amounts with their printed source, phase and fiscal year. Check negative signs, real zeros, empty cells, totals, scopes and editable summaries. Use [W3C PDF6](https://www.w3.org/WAI/WCAG21/Techniques/pdf/PDF6) and [PDF11](https://www.w3.org/WAI/WCAG21/Techniques/pdf/PDF11) for table and link review.
 - **Lump Sum Backup** uses page images with existing OCR. Check project numbers on pages 5, 11, 17, 18 and 31. Twelve row totals on pages 5, 9, 11, 12, 17 and 32 differ from the displayed sums. Investigate rounding and OCR against the source. Review the unusually large bookmark tree.
+- **Lump Sum Item** has five notes, one annotated link and a construction funding grid. Check the agency, project count, fiscal headings, signed amounts, empty cells and total differences.
 - **Line Item** has three cross-page Phase Funding Details tables with 40 history records. Verify the source rows, phase and project spans, reimbursement rates, dates, notes and total pairs across page breaks. Investigate the page 6 glyph after the Fall 2018 survey note against the authoritative source before correcting it.
 
 For each B/C pair, record remaining failures by checker and category, wrong or missing cells, headings, links, reading-order issues, visual differences, auto-tagging time, app processing time and hands-on correction minutes. Prefer the method that preserves all content and yields correct associations with the least verified manual work. No timing advantage for genuine Adobe repair has been established.
@@ -122,4 +148,47 @@ An offline Chromium run with other tests running concurrently gave the following
 | Published-file repair | 10.59 s | 3.37 s |
 | Full from stripped | 12.86 s | 1.59 s |
 
-All 38 Node tests passed. The browser suite exercised the self-contained Pages build in Chromium and Playwright WebKit. An offline Chromium session produced all six test exports. Browser tests checked the file fingerprints, preflight filters and downloads. Synthetic fixtures also exercised the separate observation fields and batch isolation. The tested Chromium interface states had no detected axe-core violations. WebKit on Linux provides additional browser coverage. Native Safari, Edge, desktop screen readers and actual Adobe auto-tags still need field testing. Output PDF semantics must be checked separately from the web interface.
+All 38 Node tests in the earlier two-format run passed. The browser suite exercised the self-contained Pages build in Chromium and Playwright WebKit. An offline Chromium session produced all six test exports. Browser tests checked the file fingerprints, preflight filters and downloads. Synthetic fixtures also exercised the separate observation fields and batch isolation. The tested Chromium interface states had no detected axe-core violations. WebKit on Linux provides additional browser coverage. Native Safari, Edge, desktop screen readers and actual Adobe auto-tags still need field testing. Output PDF semantics must be checked separately from the web interface.
+
+## Additional public samples
+
+The links below identify the public editions used for additional tests. Filenames include cycle dates. Keep downloaded reports and derived files outside the repository.
+
+### Line Item
+
+- [Butte · 20250324](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/bcag/dist03-buttecountyassociatilineitem-20250324.pdf)
+- [Fresno · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/cofcg/dist06-counciloffresnocountlineitem-20251013.pdf)
+- [MTC · 20250324](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/mtc/dist04-metropolitantransporlineitem-20250324.pdf)
+- [Non-MPO · 20250324](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/rural/nonmporegionlineitem-20250324.pdf)
+- [Orange · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/orange/dist12-orangecountytransporlineitem-20251013.pdf)
+- [Riverside · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/riverside/dist08-riversidecountytranslineitem-20251013.pdf)
+- [SACOG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/sacog/dist03-sacramentoareacouncilineitem-20251013.pdf)
+- [San Bernardino · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/sanbernardino/dist08-sanbernardinoassocialineitem-20251013.pdf)
+- [SANDAG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/sandag/dist11-sandiegoassociationolineitem-20251013.pdf)
+- [SJCOG · 20230322](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/2023/mar/line/dist10-sanjoaquincountycounlineitem-20230322.pdf)
+- [SLOCOG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/slocog/dist05-sanluisobispocouncillineitem-20251013.pdf)
+- [STANCOG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/stancog/dist10-stanislausareaassocilineitem-20251013.pdf)
+- [TCAG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/tcag/dist06-tularecountyassociatlineitem-20251013.pdf)
+
+### Lump Sum Item
+
+- [Butte · 20260318](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/bcag/dist03-buttecountyassociatilumpsumitem-20260318.pdf)
+- [Fresno · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/cofcg/dist06-counciloffresnocountlumpsumitem-20251013.pdf)
+- [Imperial · 20260318](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/imperial/dist11-imperialvalleyassocilumpsumitem-20260318.pdf)
+- [Kings · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/kcag/dist06-kingscountyassociatilumpsumitem-20251013.pdf)
+- [Madera · 20250324](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/mctc/dist06-maderacountytransporlumpsumitem-20250324.pdf)
+- [Merced · 20250324](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/mcag/dist10-mercedcountyassociatlumpsumitem-20250324.pdf)
+- [MTC · 20250324](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/mtc/dist04-metropolitantransporlumpsumitem-20250324.pdf)
+- [Non-MPO · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/rural/nonmporegionlumpsumitem-20251013.pdf)
+- [Orange · 20260318](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/orange/dist12-orangecountytransporlumpsumitem-20260318.pdf)
+- [Riverside · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/riverside/dist08-riversidecountytranslumpsumitem-20251013.pdf)
+- [SACOG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/sacog/dist03-sacramentoareacouncilumpsumitem-20251013.pdf)
+- [San Bernardino · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/sanbernardino/dist08-sanbernardinoassocialumpsumitem-20251013.pdf)
+- [SANDAG · 20260318](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/sandag/dist11-sandiegoassociationolumpsumitem-20260318.pdf)
+- [SBCAG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/sbcag/dist05-santabarbaracountyaslumpsumitem-20251013.pdf)
+- [Shasta · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/shasta/dist02-shastacountyregionallumpsumitem-20251013.pdf)
+- [SJCOG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/sjcog/dist10-sanjoaquincountycounlumpsumitem-20251013.pdf)
+- [SLOCOG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/slocog/dist05-sanluisobispocouncillumpsumitem-20251013.pdf)
+- [STANCOG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/stancog/dist10-stanislausareaassocilumpsumitem-20251013.pdf)
+- [TCAG · 20251013](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/tcag/dist06-tularecountyassociatlumpsumitem-20251013.pdf)
+- [Ventura · 20260318](https://dot.ca.gov/-/media/dot-media/programs/local-assistance/documents/hbp/ventura/dist07-venturacountytranspolumpsumitem-20260318.pdf)

@@ -1,4 +1,4 @@
-"""Independent regression checks for the two HBP layouts, run entirely locally.
+"""Independent regression checks for HBP reports, run entirely locally.
 
 Usage: python test/validate.py original.pdf export.pdf full [--expect-ua yes|no|auto]
        [--pdfium] [--vera /path/to/verapdf]
@@ -9,8 +9,8 @@ necessary independently of the metadata and machine checks.
 No PDF content or file names are written to the JSON report.
 
 This is a regression suite for the supplied HBP samples at default settings.
-It expects standard 4/5-row summaries, 3 leading phase-history columns, and
-currency text shown as single runs. Other layouts require manual verification.
+It expects 4/5-row summaries or construction costs, 3 leading history columns, and
+horizontal WinAnsi or two-byte CID text. Other layouts require manual verification.
 """
 import argparse
 import json
@@ -25,6 +25,7 @@ from xml.parsers.expat import ExpatError
 
 import pymupdf
 from pypdf import PdfReader
+from pypdf.generic._font import Font
 from pypdf.generic import ByteStringObject, IndirectObject, NullObject, TextStringObject
 
 
@@ -34,7 +35,8 @@ PAINT = TEXT | {b"Do", b"sh", b"INLINE IMAGE", b"S", b"s", b"f", b"F", b"f*",
 MARKUP = {b"BMC", b"BDC", b"EMC", b"MP", b"DP"}
 # Monetary text runs found in the two input templates. All other operators,
 # including split text runs and numbers smaller than 1,000, are also compared.
-MONEY = re.compile(r"(?:[+\-−]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|0)")
+MONEY = re.compile(r"[+\-−]?\$?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|0)")
+FISCAL = re.compile(r"(?:[+\-−]?\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\([\d,.]+\))")
 YEAR = re.compile(r"(?:\d{2}|\d{4})/\d{2}")
 
 
@@ -58,24 +60,76 @@ def flag(x):
     return getattr(get(x), "value", False) is True
 
 
-def text_run(args, op):
+def cid_codes(value):
+    # pypdf may decode text as PDFDocEncoding, consuming leading NULs.
+    data = value.original_bytes
+    if len(data) % 2:
+        raise ValueError("Incomplete two-byte CID")
+    return "".join(chr(int.from_bytes(data[i:i+2], "big")) for i in range(0, len(data), 2))
+
+
+def text_run(args, op, cmap=None):
     if op not in TEXT:
         return ""
     values = args[-1] if op == b"TJ" else [args[-1]]
+    if cmap is not None:
+        out = []
+        for value in values:
+            if isinstance(value, (str, bytes)):
+                out.extend(cmap[c] if c != "\0" else "\ufffd" for c in cid_codes(value))
+        return "".join(out).strip()
     return "".join(x.decode("latin1") if isinstance(x, bytes) else str(x)
                    for x in values if isinstance(x, (str, bytes))).strip()
 
 
+def snapshot(x, visiting=()):
+    """Compare dictionary contents independently of indirect object numbers."""
+    obj = get(x)
+    if isinstance(obj, (dict, list)):
+        if id(obj) in visiting or len(visiting) > 50:
+            raise ValueError("Cyclic or excessive optional-content nesting")
+        seen = (*visiting, id(obj))
+        if isinstance(obj, list):
+            return tuple(snapshot(v, seen) for v in obj)
+        return tuple((k, snapshot(v, seen)) for k, v in sorted(obj.items()))
+    if isinstance(obj, (TextStringObject, ByteStringObject)):
+        return obj.original_bytes
+    if isinstance(obj, NullObject):
+        return None
+    return obj
+
+
+def optional_content(doc):
+    oc = get(doc.root_object.get("/OCProperties", {}))
+    if not oc or not items(oc.get("/OCGs")):
+        return None
+    return snapshot(oc)
+
+
 def program(page):
-    # A TJ array may be split between list labels and their bodies. Expand
-    # each array into its individual string and distance operands, in order.
-    result = []
+    # A TJ array may be split between list labels and their bodies. Compare
+    # each string's original bytes, distances and retained property boundaries.
+    result, semantics, stack = [], [], []
+    props = get(page["/Resources"].get("/Properties", {}))
     for args, op in page.get_contents().operations:
         if op == b"TJ":
-            result.extend((op, item) for item in args[0])
+            result.extend((op, snapshot(item)) for item in args[0])
         elif op not in MARKUP:
-            result.append((op, args))
-    return result
+            result.append((op, snapshot(args) if op in TEXT else args))
+        elif op in {b"BMC", b"BDC"}:
+            attrs = args[1] if op == b"BDC" else {}
+            if isinstance(attrs, str):
+                attrs = props[attrs]
+            attrs = get(attrs)
+            kept = {k: attrs[k] for k in ("/ActualText", "/E", "/Lang", "/Alt") if k in attrs}
+            if args[0] == "/OC":
+                kept["/OC"] = attrs
+            stack.append(bool(kept))
+            if kept:
+                semantics.append((len(result), snapshot(kept)))
+        elif op == b"EMC" and stack and stack.pop():
+            semantics.append((len(result), None))
+    return result, semantics
 
 
 def links(page):
@@ -100,11 +154,17 @@ def compare(original, output, dpi, check, counts):
         check(not b.is_repaired, "MuPDF needed to repair the output while opening")
         check(len(a) == len(b) == len(src.pages) == len(dst.pages), "Page count changed")
         counts["pages"] = len(b)
+        check(optional_content(src) == optional_content(dst), "Layer configuration changed")
+        counts["layers"] = len(items(get(dst.root_object.get("/OCProperties", {})).get("/OCGs")))
         for i, (p, q) in enumerate(zip(src.pages, dst.pages)):
             at = f"Page {i+1}"
             check((p.mediabox, p.cropbox, p.rotation) == (q.mediabox, q.cropbox, q.rotation),
                   f"{at}: page geometry changed")
-            check(program(p) == program(q), f"{at}: non-markup PDF operators changed")
+            old_ops, old_marks = program(p)
+            new_ops, new_marks = program(q)
+            check(old_ops == new_ops, f"{at}: non-markup PDF operators changed")
+            check(old_marks == new_marks, f"{at}: optional-content or semantic properties changed")
+            counts["retainedPropertySpans"] += len(new_marks) // 2
             check(links(p) == links(q) and resolved(a[i]) == resolved(b[i]),
                   f"{at}: annotation or link destination changed")
             check(a[i].get_text() == b[i].get_text(), f"{at}: extracted text differs")
@@ -134,23 +194,96 @@ def pdfium_compare(original, output, dpi, check, counts):
 
 
 def positions(page):
-    # Use pypdf's independent text/graphics matrices, not the app's recognizer.
-    coords = []
+    # Only page-level operators own page MCIDs. An invoked background Form
+    # may have its own text operations, which pypdf also visits recursively.
+    coords, stack = [], []
+    depth, font = 0, None
+    size, scale, spacing, word, advance = 0, 1, 0, 0, 0
+    fonts = {name: Font.from_font_resource(get(obj))
+             for name, obj in get(page["/Resources"].get("/Font", {})).items()}
 
-    def visit(op, args, cm, tm):
-        if op in TEXT:
-            x, y = tm[4:]
-            coords.append((cm[0]*x + cm[2]*y + cm[4], cm[1]*x + cm[3]*y + cm[5]))
+    def before(op, args, cm, tm):
+        nonlocal depth, font, size, scale, spacing, word, advance
+        if op == b"Do":
+            depth += 1
+        if depth:
+            return
+        if op == b"q":
+            stack.append((font, size, scale, spacing, word))
+        elif op == b"Q":
+            font, size, scale, spacing, word = stack.pop()
+        elif op == b"Tf":
+            font, size = fonts.get(args[0]), float(args[1])
+        elif op == b"Tz":
+            scale = float(args[0]) / 100
+        elif op == b"Tc":
+            spacing = float(args[0])
+        elif op == b"Tw":
+            word = float(args[0])
+        elif op in {b"BT", b"Tm", b"Td", b"TD", b"T*"}:
+            advance = 0
+        elif op in TEXT:
+            # pypdf reports the text line matrix even for consecutive TJ
+            # operators. Apply the widths and spacing of preceding CID runs
+            # to locate values split out of a single multi-column array.
+            cid = font and font.sub_type == "Type0"
+            start = advance
+            if font and not cid and op == b"Tj":
+                # Lump Sum Item links start with spaces outside the
+                # annotation. Check the first printed glyph against Rect.
+                data = args[0].original_bytes
+                spaces = len(data) - len(data.lstrip(b" "))
+                start += spaces*scale*(font.get_text_width(" ")*size/1000 + spacing + word)
+            x = tm[4] + tm[0]*start
+            y = tm[5] + tm[1]*start
+            coords.append((cm[0]*x + cm[2]*y + cm[4], cm[1]*x + cm[3]*y + cm[5],
+                           font.character_map if cid else None))
+            if cid:
+                for value in (args[-1] if op == b"TJ" else [args[-1]]):
+                    if isinstance(value, (str, bytes)):
+                        codes = cid_codes(value)
+                        advance += scale*(font.get_text_width(codes)*size/1000 + len(codes)*spacing)
+                    else:
+                        advance -= scale*float(value)*size/1000
 
-    page.extract_text(visitor_operand_before=visit)
+    def after(op, args, cm, tm):
+        nonlocal depth
+        if op == b"Do":
+            depth -= 1
+
+    page.extract_text(visitor_operand_before=before, visitor_operand_after=after)
     return iter(coords)
 
 
-def scan(page, number, strip, check, counts):
+def fiscal_fragment(target, shown):
+    """Identify an isolated OCR zero inside an entire, ordered fiscal header."""
+    row = sorted((v for v in shown if abs(v[3]-target[3]) < 1.5), key=lambda v: v[2])
+    text = "".join(v[1] for v in row)
+    match = re.search(r"Prior((?:\d{2}/\d{2}){2,})BeyondTotal", text)
+    if not match:
+        return None
+    years = YEAR.findall(match[1])
+    if any((int(year[:2])+1) % 100 != int(year[-2:]) for year in years):
+        return None
+    if any(a[-2:] != b[:2] for a, b in zip(years, years[1:])):
+        return None
+    # Track the exact glyph offset. A numeric token outside the sequence
+    # remains an amount even when present on the same physical line.
+    glyphs = [v for v in row for _ in v[1]]
+    offset = next(i for i, run in enumerate(glyphs) if run is target)
+    if match.start(1) <= offset < match.end(1):
+        col = (offset-match.start(1)) // 5
+        agency = text[:match.start()].replace(" ", "").rstrip("I").endswith("ResponsibleAgency")
+        return years[col], glyphs[match.start(1)+5*col][2], agency
+    return None
+
+
+def scan(page, number, strip, check, counts, fragments):
     """Return marked text indexed by the MCID in the actual output stream."""
     stack, ids, content = [], set(), defaultdict(list)
     props = get(page["/Resources"].get("/Properties", {}))
     coords = positions(page)
+    history, shown, candidates = [], [], []
     for args, op in page.get_contents().operations:
         if op in {b"BMC", b"BDC"}:
             attrs = args[1] if op == b"BDC" else {}
@@ -179,18 +312,36 @@ def scan(page, number, strip, check, counts):
                 check(len(mids)+int(art) == 1,
                       f"Page {number}: paint without a single MCID or artifact owner")
             if op in TEXT:
-                s = text_run(args, op)
-                x, y = next(coords)
+                x, y, cmap = next(coords)
+                s = text_run(args, op, cmap)
                 counts["textOperators"] += 1
-                if number > 1 and (s.endswith("Summary:") or s == "Phase Funding Details:"):
-                    counts["tableTitles"] += 1
+                if cmap is not None:
+                    counts["cidTextOperators"] += 1
+                if s:
+                    shown.append((number, s, x, y))
+                    history.append((y, s))
+                    history = history[-10:]
+                    nearby = "".join(t for pos, t in history if abs(y-pos) < 3)
+                    compact = re.sub(r"\s", "", nearby).lower()
+                    if number > 1 and (s.endswith("Summary:") or compact.rstrip(":").endswith((
+                            "phasefundingdetails", "projectcoststobeprogrammedunderconstruction"))):
+                        counts["tableTitles"] += 1
+                        history.clear()
                 if MONEY.fullmatch(s):
-                    counts["amountRuns"] += 1
-                    counts["negativeAmountRuns"] += int(s[0] in "-−")
-                    if not strip:
-                        check(bool(mids) and not art, f"Page {number}: amount marked as artifact")
+                    candidates.append((shown[-1], cmap is not None, bool(mids), art))
                 if mids:
                     content[mids[-1]].append((number, s, x, y))
+    for run, cid, tagged, art in candidates:
+        fragment = fiscal_fragment(run, shown) if cid and run[1] == "0" else None
+        if fragment:
+            fragments.append((run, art, *fragment))
+            counts["yearFragments"] += 1
+            continue
+        counts["amountRuns"] += 1
+        counts["negativeAmountRuns"] += int(run[1][0] in "-−")
+        if not strip:
+            check(tagged and not art, f"Page {number}: amount marked as artifact")
+    check(next(coords, None) is None, f"Page {number}: unaccounted text operations")
     check(not stack, f"Page {number}: unclosed marked content")
     return {mid: content[mid] for mid in ids}
 
@@ -301,7 +452,7 @@ def history_headers(grid, nrows, cols, edges, role, label, check, counts):
     check(not group, f"{label}: history ends without a note and total row")
 
 
-def table_check(node, runs, role, attrs, ids, number, check, counts):
+def table_check(node, runs, role, attrs, ids, number, check, counts, years):
     """Expand spans and check fiscal columns independently of the app."""
     label = f"Table {number}"
     check(bool(str(get(attrs(node).get("/Summary", ""))).strip()), f"{label}: missing Summary")
@@ -347,10 +498,13 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
     headers = {}
     for c in range(cols):
         values = runs[ref(grid.get((0, c)))]
-        for page, s, x, y in values:
-            if s in {"Prior", "Beyond", "Total"} or YEAR.fullmatch(s):
-                headers[c] = x
-                break
+        # Read the complete header so a split "Total Costs:" label
+        # cannot be confused with the fiscal Total column.
+        title = "".join(s for _, s, _, _ in values).strip()
+        if title in {"Prior", "Beyond", "Total"} or YEAR.fullmatch(title):
+            headers[c] = next(x for _, s, x, _ in values if s)
+            if YEAR.fullmatch(title):
+                years[title].append((headers[c], values))
     check(len(headers) >= 4, f"{label}: fiscal header row not recognized")
     if not headers:
         return
@@ -366,17 +520,40 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
         expected = 5 if re.sub(r"\s", "", title.lower()).startswith("phasesummary") else 6
         check(len(rows) == expected, f"{label}: incomplete summary rows")
     for (r, c), cell in grid.items():
-        if not r or role(cell) != "/TD" or get(attrs(get(cell)).get("/ColSpan", 1)) != 1:
+        if not r or role(cell) != "/TD":
             continue
-        values = runs[ref(cell)]
+        values = [v for v in runs[ref(cell)] if v[1]]
+        if get(attrs(get(cell)).get("/ColSpan", 1)) != 1:
+            # Whole dollar tokens in spanning reimbursement narratives are
+            # accessible within the verified history note, outside fiscal cells.
+            if history and c == 0:
+                for page, text, _, y in values:
+                    if not MONEY.fullmatch(text):
+                        continue
+                    check("$" in text and any(p == page and abs(y-baseline) < 2
+                                              and re.search(r"[A-Za-z]", t)
+                                              for p, t, _, baseline in values),
+                          f"{label}: fiscal amount outside a data cell in row {r+1}")
+                    counts["noteAmountRuns"] += 1
+            continue
         amounts = [v for v in values if MONEY.fullmatch(v[1])]
         check(len(amounts) <= 1, f"{label}: multiple amounts at {r+1},{c+1}")
+        combined = "".join(v[1] for v in values)
+        if values:
+            check(bool(FISCAL.fullmatch(combined)), f"{label}: invalid fiscal cell at {r+1},{c+1}")
+            check(len(values) == 1 or (
+                all(t[0] == values[0][0] and abs(t[3]-values[0][3]) < 2 for t in values)
+                and all(a[2] < b[2] for a, b in zip(values, values[1:]))),
+                f"{label}: disjoint fiscal fragments at {r+1},{c+1}")
         check(c in headers, f"{label}: unscoped data at {r+1},{c+1}")
         if not values:
             check(not get(cell).get("/ActualText"), f"{label}: replacement text on blank cell")
         row_headers = [grid[r, j] for j in range(c) if (r, j) in grid and role(grid[r, j]) == "/TH"]
         check(bool(row_headers), f"{label}: no row header at {r+1},{c+1}")
-        for page, s, x, y in amounts:
+        counts["amountsInCells"] += len(amounts)
+        if values:
+            page, _, x, y = values[0]
+            s = combined
             # An approximate midpoint is sufficient for these 60+ pt columns.
             # The tolerance leaves near-boundary cases to manual review.
             center = x + len(s)*2
@@ -386,7 +563,7 @@ def table_check(node, runs, role, attrs, ids, number, check, counts):
             anchors = [v for h in row_headers for v in runs[ref(h)] if v[0] == page]
             check(any(abs(y-v[3]) < 11 for v in anchors),
                   f"{label}: page {page} row {r+1} amount not aligned with its label")
-            counts["amountsInCells"] += 1
+            counts["fiscalValues"] += 1
 
 
 UA_NS = "http://www.aiim.org/pdfua/ns/id/"
@@ -482,9 +659,10 @@ def structural(doc, strip, check, counts):
             check(not {"/MCID", "/StructParent", "/StructParents", "/ParentTree", "/SE"}.intersection(obj),
                   "Obsolete structural association in baseline")
     page_tokens, links_by_ref, keys = {}, {}, set()
+    fragments, years = [], defaultdict(list)
     pgrefs = {ref(p): n for n, p in enumerate(doc.pages, start=1)}
     for n, p in enumerate(doc.pages, start=1):
-        page_tokens[n] = scan(p, n, strip, check, counts)
+        page_tokens[n] = scan(p, n, strip, check, counts, fragments)
         for annot in items(p.get("/Annots")):
             if strip:
                 check("/StructParent" not in get(annot), f"Page {n}: leftover annotation parent")
@@ -598,8 +776,18 @@ def structural(doc, strip, check, counts):
     check(all(b <= a+1 for a, b in zip(headings, headings[1:])), "Skipped heading level")
     check(set(mapped_ids) == set(ids), "Extraneous IDTree entries")
     for n, t in enumerate(tables, start=1):
-        table_check(t, runs, role, attrs, ids, n, check, counts)
-    check(counts["amountsInCells"] == counts["amountRuns"], "Amount runs outside fiscal cells")
+        table_check(t, runs, role, attrs, ids, n, check, counts, years)
+    for run, art, title, x, agency in fragments:
+        # A split date must occur in its own TH or in a Responsible Agency
+        # running header aligned with the same date in an actual table.
+        page = run[0]
+        matched = any((not art and run in values) or
+                      (agency and abs(pos-x) < 3 and
+                       (values[0][0] < page if art else values[0][0] == page))
+                      for pos, values in years[title])
+        check(matched, f"Page {page}: split fiscal year does not match a tagged column")
+    check(counts["amountsInCells"] + counts["noteAmountRuns"] == counts["amountRuns"],
+          "Amount runs outside fiscal cells or associated history notes")
 
     def claim(key):
         check(key in parents and key not in keys, "Missing or duplicate parent key")

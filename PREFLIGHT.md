@@ -1,10 +1,22 @@
 # Local preflight and PAC 3 comparison
 
-Version 0.3.0 · December 23, 2026
+Version 0.4.0 · December 23, 2026
 
 [Open HBP Remediator](https://brentcrosby.github.io/hbp-pdf-remediator/). Process a public test report, select its **Results** and open **Local check details**. Filter by issues, cautions, manual checks, untested items or all checks. The comparison counts affected checks once each. Detail rows show occurrence counts and a bounded set of examples. The initial comparison includes the input's existing defects. The detail list describes the export. Download **Report (.json)** to see both lists and changes by check ID.
 
 The app reads the input and saved PDF independently of the planned edits. The checker and writer share the underlying PDF readers, so common parsing errors are possible. There is no PAC binary, service, proprietary code or certification in this app. A comparison is only available when both scans complete. Each export starts without inherited PDF/UA claims. After local validation, eligible Repair and Full downloads receive a new PDF/UA-1 identifier automatically. If withheld, a metadata issue can remain even when the structure improves. See the [eligibility rules](ARCHITECTURE.md#automatic-pdfua-1-identification). Stripped copies deliberately trigger tagging issues.
+
+## When a Line Item report stops
+
+Select the file and expand **PDF diagnostics**. If a job stops, a fixed failure category can appear at the end. The panel shows the app version, template, tag status, layer settings, portfolio and attachment indexes, page forms, composite fonts, interactive fields, possible active content and tag replacement text. **Copy diagnostics** copies the displayed technical labels and counts. It excludes filenames, report text, attachment names, layer titles and document metadata. Review the details before sharing them. The clipboard may sync across devices.
+
+- **Tag tree present.** Choose **Repair existing tags** and leave **Reconstruct tables** on for grid repairs. With it off, limited Repair keeps the existing tree and disables artifact and reading-order changes.
+- **Mixed folder.** Choose **Auto** to route each PDF by tag status. The file list shows which route will run.
+- **Untagged.** Use **Full auto-tagging** or auto-tag a copy in Acrobat before Repair. Full always reconstructs tables. **Strip tags** makes a test baseline and hides remediation settings.
+- **Layers or attachments.** Empty indexes can be removed. Supported layers and passive attachments are retained and checked after saving. Verify visibility, print views and attachments separately. Strip can preserve hidden layers. Repair and Full stop on hidden or conditional layer text. For a portfolio, open the individual report.
+- **Page forms.** Some OCR scans store page backgrounds inside Form XObjects. The engine preserves supported backgrounds. Nested content remains untested in the local checker. Compare the image and OCR manually.
+
+The diagnostic panel describes the imported file. The JSON `catalogChecks` describes the export, including empty indexes removed and layers, attachments or forms retained. A full JSON report may contain document details.
 
 ## Why the tests are organized this way
 
@@ -24,9 +36,9 @@ The independent tests group related conditions, add HBP-specific checks and incl
 | Area | Implementation and boundary |
 | --- | --- |
 | PDF Syntax | Header and ending, graphics and marked sequence balance. The parser can recover malformed structures. Full syntax validation remains external. |
-| Fonts | Rendering mode, common font embedding, simple ToUnicode mappings, selected invalid characters and Windows Unicode format-4 glyph tests on simple nonsymbolic WinAnsi TrueType fonts. See [OpenType mapping reference](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap). No blanket embedding failure for invisible OCR. Other fonts, widths, licensing and mappings require independent checks. |
+| Fonts | Rendering mode, font embedding for visible text, selected ToUnicode mappings and invalid characters, composite font registries and limited TrueType glyph checks. See the font details below. |
 | Content | Counts painted operations outside an artifact or a reachable tag, checks artifact nesting and compares selected money tokens and URL-shaped link text. Extraction uses the HBP reader. It cannot verify source OCR, visual intent or layout accuracy. |
-| Embedded Files | File specification names F and UF when EF is present. Attachment bytes are never opened. |
+| Embedded Files | File specification names F and UF when EF is present. The writer compares attachment bytes on reopening. Their internal content and accessibility remain untested. |
 | Natural Language | Default, tag overrides and basic language inheritance. A valid declaration can still describe the wrong language. |
 | Structure Elements | Heading levels and mixing, note IDs, common list and table nesting, figures, cell spans, scoped and explicit header relationships, link ownership. |
 | Structure Tree | Parent pointers, MCID reachability, ID and ParentTree consistency, OBJR ownership, selected retained private attributes. Exotic object hierarchies require separate inspection. |
@@ -35,11 +47,22 @@ The independent tests group related conditions, add HBP-specific checks and incl
 | Metadata | UTF-8 catalog XML parsed by namespace for title and PDF/UA-1 part identification. The final scan checks the identifier in the downloaded file. |
 | Document Settings | MarkInfo, Suspects, DisplayDocTitle, Tabs on annotated pages, layer settings and bookmark heuristics. Encrypted inputs fail to open. |
 
-The grid algorithm expands positive RowSpan and ColSpan values, checks row occupancy, validates local header IDs on TH and TD, then follows explicit references or infers left and top headings for ordinary grids. A TH with no path to any TD is distinct from a heading applying to other headings that in turn describe data. Both situations merit review. Complex scopes, nonstandard ordering or unsupported fonts may need manual interpretation. On recognized financial grids the checker compares each supported whole-dollar text run with the printed column centers. It counts zeroes and signed amounts. For Phase Funding Details it also checks the exact combination of project, phase, source and year headings, including spanning history notes and total pairs. A valid header ID can still refer to the wrong record. The totals heuristic covers recognized whole-dollar summary rows. Never alter a financial figure merely to remove an alert.
+### Font checks
+
+The glyph probe reads text-show bytes directly from the PDF and checks the embedded font separately from the planned tags. It uses no installed system fonts. The historical check ID `notdef-winansi` now covers two paths.
+
+- For simple nonsymbolic WinAnsi TrueType fonts, it checks for glyph zero using the embedded Windows Unicode [format 4 mapping](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap).
+- For supported two-byte Type 0 fonts, it verifies horizontal identity encoding and an explicit identity CID-to-glyph map in the TrueType descendant. It checks the font directory and reads the glyph count from `maxp`. Glyph zero and indexes outside that count are issues. The checker reports the page and marked-content ID when available.
+
+The separate `cid-registry` check compares the descendant's registry, ordering and supplement with the encoding CMap, with an exception for built-in identity encodings. **Font registries matched** counts corrections to a [verified FileMaker pairing](ARCHITECTURE.md#native-line-item-fonts). A corrected registry cannot restore a missing glyph. An embedded CIDSet needs independent verification against the actual font outlines. The browser preserves it, records an untested check and withholds identification. Check outlines, widths, visual rendering and extracted text independently. Unsupported glyph coverage is marked untested unless an issue was already found.
+
+### Financial tables
+
+The grid algorithm expands positive RowSpan and ColSpan values, checks row occupancy, validates local header IDs on TH and TD, then follows explicit references or infers left and top headings for ordinary grids. A TH with no path to any TD is distinct from a heading applying to other headings that in turn describe data. Both situations merit review. Complex scopes, nonstandard ordering or unsupported fonts may need manual interpretation. On recognized financial grids the checker compares each supported financial cell, joining adjacent OCR fragments before comparing its center with the printed column centers. It counts zeroes and signed amounts. For Phase Funding Details it also checks the exact combination of project, phase, source and year headings, including spanning history notes and total pairs. A valid header ID can still refer to the wrong record. The totals heuristic covers recognized whole-dollar summary rows. Never alter a financial figure merely to remove an alert.
 
 ## Identification in the report
 
-The `pdfUa1` record reports `included`, `withheld`, `disabled` or `stripped`, the reason and any blocking check IDs. `identified` records whether this export contains the identifier. No status asserts that a human or desktop checker approved the PDF. Keep the original PDF and check the exact saved copy.
+The `pdfUa1` record reports `included`, `withheld`, `disabled` or `stripped`, the reason and any blocking check IDs. `identified` records whether this export contains the identifier. No status asserts that a human or desktop checker approved the PDF. Retained layers or attachments, untested nested forms and incomplete visible glyph coverage can each withhold the identifier. Keep the original PDF and check the exact saved copy.
 
 ## Calibrate against the installed checker
 
@@ -47,7 +70,7 @@ The `pdfUa1` record reports `included`, `withheld`, `disabled` or `stripped`, th
 2. Run PAC 3 on that PDF. Record its exact version and use its detailed results to capture each warning or error, the page, the affected object and how to reproduce it. Retain the original PAC report locally. Run Acrobat on the same bytes.
 3. In the app expand **Record PAC 3 results**. Enter your observations and the counts from that PAC run. Save **Report (.json)** or **Download ZIP** before reprocessing, removing the file or leaving the page. Blank fields remain unknown. User observations are kept in a separate `pac3Review` object and never affect the automatic result. The application always sets `pac3Executed` to false.
 4. Compare individual causes and locations. Note where PAC alone or this checker alone found a problem. Counts can differ because the programs group findings differently. Inspect the page transitions, row and column headers, empty cells, signed amounts, notes and links with PAC's structure and screen reader previews. Verify contrast and keyboard use separately.
-5. Reproduce discrepancies with fictional data and add both failing and corrected cases in `test/preflight.test.js`. Keep real reports outside the repository. See [the test guide](TESTING.md) for the Adobe trial, independent verification and finalization.
+5. Reproduce discrepancies with fictional data and add failing and corrected cases in `test/preflight.test.js`, `test/features.test.js` or `test/layout.test.js` as appropriate. Keep real reports outside the repository. See [the test guide](TESTING.md) for the Adobe trial, independent verification and finalization.
 
 ## Developer checks
 

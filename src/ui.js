@@ -20,7 +20,7 @@ function icon(name) {
   node.append(use)
   return node
 }
-const formats = { line: 'Line Item', lump: 'Lump Sum Backup', unknown: 'Unknown format' }
+const formats = { line: 'Line Item', lump: 'Lump Sum Backup', item: 'Lump Sum Item', unknown: 'Unknown format' }
 const modes = { repair: 'Repair existing tags', full: 'Full auto-tagging', strip: 'Strip tags' }
 const suffix = { repair: 'repaired', full: 'fully-tagged', strip: 'stripped' }
 const options = {
@@ -44,6 +44,9 @@ async function readFile(file) {
   return new Uint8Array(await file.arrayBuffer())
 }
 const mode = () => document.querySelector('[name="mode"]:checked').value
+const routeMode = (entry, choice) => choice === 'auto' ? (entry.info.tagged ? 'repair' : 'full') : choice
+let preferredTemplate = 'auto'
+byId('template').onchange = event => { preferredTemplate = event.target.value }
 const preferences = Object.fromEntries(Object.keys(options).map(k => [k, true]))
 const getOptions = () => Object.fromEntries(Object.keys(options).map(k => [k, byId(k).checked]))
 const formatNumber = n => Number.isFinite(n) ? n.toLocaleString('en-US') : '—'
@@ -71,6 +74,13 @@ for (const [key, label] of Object.entries(options)) {
   box.onchange = () => { preferences[key] = box.checked }
   row.append(box)
   byId('switches').append(row)
+  if (key === 'tables') {
+    row.id = 'tables-control'
+    const fixed = el('p', label, 'option')
+    fixed.id = 'tables-full'
+    fixed.append(el('span', 'Always on', 'badge'))
+    row.after(fixed)
+  }
 }
 byId('settings').onchange = () => {
   byId('status').textContent = ''
@@ -79,10 +89,11 @@ byId('settings').onchange = () => {
 
 // Leave detection of unsupported layouts to the engine. A template override
 // is a hint, never permission to skip its structural checks.
-function incompatible(entry) {
+function incompatible(entry, choice) {
   if (!entry.info) return entry.error || 'Inspecting…'
-  if (mode() === 'repair' && !entry.info.tagged) return 'Untagged. Auto-tag in Acrobat first or use Full auto-tagging.'
-  if (mode() === 'full' && entry.info.tagged) return 'Already tagged. Use Repair or import a stripped copy.'
+  if (choice === 'auto' && entry.info.format === 'unknown') return 'Format not recognized. Check the cover before choosing a template manually.'
+  if (choice === 'repair' && !entry.info.tagged) return 'Untagged. Use Auto or Full auto-tagging, or tag in Acrobat first.'
+  if (choice === 'full' && entry.info.tagged) return 'Already tagged. Use Auto or Repair, or import a stripped copy.'
   return ''
 }
 
@@ -116,16 +127,67 @@ function addRow(entry) {
   Object.assign(entry, { select, detail, state, remove })
 }
 
+// Only the worker's technical summary and fixed categories can be copied.
+// Never include the filename, preview, export report or raw error messages.
+function failureCategory(error) {
+  if (!error) return ''
+  if (/hidden.*layer/i.test(error)) return 'Hidden or conditional layer'
+  if (/layer|optional content|OCProperties/i.test(error)) return 'Layer'
+  if (/portfolio/i.test(error)) return 'Portfolio'
+  if (/attachment|embedded file|associated file/i.test(error)) return 'Attachment'
+  if (/signed|signature|active PDF action|interactive form/i.test(error)) return 'Signature, action or form'
+  if (/font|glyph|encoding|unicode|\bCID\b|two-byte/i.test(error)) return 'Font or encoding'
+  if (/limit|memory|minutes/i.test(error)) return 'Processing limit'
+  if (/template|report format/i.test(error)) return 'Template'
+  if (/layout|landscape|column|\brows?\b|header|fiscal|funding|phase|amount|table/i.test(error)) return 'Layout'
+  if (/annotation|link/i.test(error)) return 'Annotation or link'
+  if (/structur|tag|marked[- ]content|MCID/i.test(error)) return 'Structure'
+  if (/encrypt|password/i.test(error)) return 'Protected file'
+  return 'Other PDF error'
+}
+let diagnosticLines, diagnosticSource, diagnosticFailure
+function refreshDiagnostics() {
+  const lines = selected?.info?.diagnostics
+  const failure = failureCategory(selected?.error)
+  if (diagnosticSource === selected && diagnosticFailure === failure && (diagnosticLines?.length || !lines)) return
+  diagnosticSource = selected
+  diagnosticFailure = failure
+  diagnosticLines = [...(lines || [])]
+  if (failure) diagnosticLines.push('Failure category · ' + failure)
+  const panel = byId('diagnostics')
+  panel.hidden = !diagnosticLines.length
+  panel.open = false
+  byId('diagnostic-text').textContent = diagnosticLines.join('\n')
+  byId('copy-feedback').textContent = ''
+}
+byId('copy-diagnostics').onclick = async () => {
+  const lines = diagnosticLines
+  if (!lines?.length) return
+  const feedback = byId('copy-feedback')
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'))
+    if (lines === diagnosticLines) feedback.textContent = 'Diagnostics copied.'
+  } catch {
+    if (lines !== diagnosticLines) return
+    const text = byId('diagnostic-text')
+    text.focus()
+    window.getSelection()?.selectAllChildren(text)
+    feedback.textContent = 'Use Ctrl+C or Command+C to copy the selected text.'
+  }
+}
+
 function refresh() {
+  refreshDiagnostics()
   const count = queue.length
+  const choice = mode()
   byId('empty').hidden = !!count
   byId('loaded').hidden = byId('file-actions').hidden = !count
   byId('count').textContent = count
   byId('settings').disabled = busy
-  for (const id of ['add', 'clear', 'browse', 'files']) byId(id).disabled = busy || reading
+  for (const id of ['add', 'add-folder', 'clear', 'browse', 'browse-folder', 'files', 'folders']) byId(id).disabled = busy || reading
   let eligible = 0
   for (const entry of queue) {
-    const reason = incompatible(entry)
+    const reason = incompatible(entry, choice)
     if (!reason) eligible++
     entry.select.setAttribute('aria-pressed', String(entry === selected))
     entry.remove.disabled = busy || reading
@@ -144,7 +206,8 @@ function refresh() {
         (pdfUa1.identified ? 'PDF/UA-1 ID included' : 'No PDF/UA-1 ID') + ' · ' + brief
       output = modes[mode] + ' · Output ready · ' + detail
     }
-    entry.state.textContent = [entry.processing ? 'Processing…' : output, reason || entry.error].filter(Boolean).join(' · ')
+    const route = !reason && choice === 'auto' ? 'Auto → ' + modes[routeMode(entry, choice)] : ''
+    entry.state.textContent = [entry.processing ? 'Processing…' : output || route, reason || entry.error].filter(Boolean).join(' · ')
     entry.state.classList.toggle('alert', Boolean(entry.error || (entry.info && reason)))
     entry.state.hidden = !entry.state.textContent
   }
@@ -153,18 +216,21 @@ function refresh() {
     'Process ' + (eligible ? eligible + ' ' : '') + (eligible === 1 ? 'PDF' : 'PDFs')
   byId('options').hidden = mode() === 'strip'
   byId('strip-message').hidden = mode() !== 'strip'
-  byId('template').disabled = mode() === 'strip'
-  const full = mode() === 'full'
+  byId('template').disabled = choice === 'strip' || choice === 'auto'
+  byId('template').value = byId('template').disabled ? 'auto' : preferredTemplate
+  const full = choice === 'full' || choice === 'auto'
   const limited = mode() === 'repair' && !preferences.tables
+  // Full and mixed batches always build grids. Keep Repair's preference.
+  byId('tables-control').hidden = full
+  byId('tables-full').hidden = !full
   for (const key of Object.keys(options)) {
     const disabled = limited && ['running', 'numbers', 'decorative', 'order'].includes(key)
     const required = full && key === 'tables'
     byId(key).checked = required || (!disabled && preferences[key])
-    byId(key).disabled = required || disabled
+    byId(key).disabled = disabled
   }
   const notes = []
-  if (full) notes.push('Full auto-tagging requires table reconstruction.')
-  if (limited) notes.push('Limited repair preserves the original tree and only addresses headings, table summaries, link descriptions and document settings. Layout and reading order stay unchanged.')
+  if (limited) notes.push('Limited repair keeps the existing tag tree. Turn on Reconstruct tables to repair grids, mark artifacts and correct reading order.')
   if (!preferences.headings) notes.push('One H1 remains required even when other heading corrections are off.')
   byId('option-note').textContent = notes.join(' ')
   byId('option-note').hidden = !notes.length || mode() === 'strip'
@@ -178,21 +244,59 @@ function refresh() {
   byId('eligibility').hidden = !count || count === eligible || reading || busy
   byId('eligibility').textContent = eligible ? (count - eligible) + ' incompatible or unreadable file(s) will be skipped.' :
     'No compatible files. Review the notes under each filename.'
-  byId('batch').hidden = queue.filter(entry => entry.output).length < 2
+  byId('batch').hidden = !queue.some(entry => entry.inBatch)
   byId('batch').disabled = busy || reading
   byId('results-tab').disabled = !selected?.output && !selected?.error
 }
 
+// A dropped folder can span multiple batches of directory entries. Read until
+// an empty batch, including subfolders, without collecting any folder paths.
+async function expandFolders(folders, files) {
+  let failed = 0
+  for (const entry of folders) {
+    try {
+      if (entry.isFile) {
+        files.push(await new Promise((resolve, reject) => entry.file(resolve, reject)))
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader()
+        while (true) {
+          const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject))
+          if (!batch.length) break
+          for (const child of batch) folders.push(child)
+        }
+      }
+    } catch {
+      failed++
+    }
+  }
+  return failed
+}
+
 // Read sequentially to bound peak memory. Keep the original File reference,
 // never overwrite it, and give PDF.js a separate ArrayBuffer for rendering.
-async function importFiles(files) {
+async function importFiles(files, folders = []) {
   if (busy || reading) return
-  const accepted = [...files].filter(file => /\.pdf$/i.test(file.name) || file.type === 'application/pdf')
-  notice(accepted.length < files.length ? 'Only PDF files can be imported. Other files were skipped.' : '')
-  if (!accepted.length) return
   reading = true
+  if (folders.length) {
+    byId('status').textContent = 'Finding PDFs in folders…'
+    refresh()
+  }
+  const failed = await expandFolders(folders, files)
+  const accepted = [...files].filter(file => /\.pdf$/i.test(file.name) || file.type === 'application/pdf')
+  const skipped = files.length - accepted.length
+  const notes = []
+  if (!accepted.length) notes.push('No PDFs found. Try Choose folder or select PDF files directly.')
+  if (skipped) notes.push('Skipped ' + skipped + ' non-PDF file' + (skipped === 1 ? '.' : 's.'))
+  if (failed) notes.push('Some files or folders could not be opened. Check local permissions.')
+  notice(notes.join(' '))
+  if (!accepted.length) {
+    reading = false
+    byId('status').textContent = ''
+    refresh()
+    return
+  }
   const entries = accepted.map(file => ({ file }))
-  queue.push(...entries)
+  for (const entry of entries) queue.push(entry)
   entries.forEach(addRow)
   selectFile(entries[0])
   entries[0].select.focus({ preventScroll: true })
@@ -213,7 +317,8 @@ async function importFiles(files) {
 }
 
 byId('add').onclick = byId('browse').onclick = () => byId('files').click()
-byId('files').onchange = event => {
+byId('add-folder').onclick = byId('browse-folder').onclick = () => byId('folders').click()
+byId('folders').onchange = byId('files').onchange = event => {
   const files = [...event.target.files]
   event.target.value = ''
   importFiles(files)
@@ -249,7 +354,21 @@ window.addEventListener('drop', event => {
   event.preventDefault()
   dragDepth = 0
   byId('documents').classList.remove('over')
-  if (!document.querySelector('dialog[open]')) importFiles([...event.dataTransfer.files])
+  if (busy || reading || document.querySelector('dialog[open]')) return
+  // DataTransfer is protected after this event. Capture handles synchronously
+  // and retain plain file drops when a browser lacks directory support.
+  const files = [], folders = []
+  for (const item of event.dataTransfer.items || []) {
+    if (item.kind !== 'file') continue
+    const entry = item.webkitGetAsEntry?.()
+    if (entry?.isDirectory) folders.push(entry)
+    else {
+      const file = item.getAsFile()
+      if (file) files.push(file)
+    }
+  }
+  if (!files.length && !folders.length) files.push(...event.dataTransfer.files)
+  importFiles(files, folders)
 })
 
 // One active PDF.js document. Ignore stale completions after switching files.
@@ -357,14 +476,23 @@ function download(data, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 function stem(entry) {
-  const name = entry.file.name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '_')
-  return (name.slice(0, 140) || 'report') + '-' + suffix[entry.output.report.mode]
+  const clean = entry.file.name.replace(/\.pdf$/i, '')
+    .replace(/[\\/:*?"<>|\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '_')
+    .replace(/^[. ]+/, '').replace(/^(con|nul|prn|aux|com\d|lpt\d)\./i, '_$&')
+  // Leave room in a 255-byte filename for the ZIP index, suffix and extension.
+  let name = '', bytes = 0
+  for (const char of clean) {
+    bytes += strToU8(char).length
+    if (bytes > 210) break
+    name += char
+  }
+  return (name.trim() || 'report') + '-' + suffix[entry.output.report.mode]
 }
 const reportData = entry => strToU8(JSON.stringify(entry.output.report, null, 2))
 byId('batch').onclick = () => {
   try {
     const files = Object.create(null)
-    queue.filter(entry => entry.output).forEach((entry, i) => {
+    queue.filter(entry => entry.inBatch).forEach((entry, i) => {
       const name = String(i + 1).padStart(2, '0') + '-' + stem(entry)
       files[name + '.pdf'] = entry.output.bytes
       files[name + '-report.json'] = reportData(entry)
@@ -537,11 +665,25 @@ function pacReview(report) {
   return box
 }
 
+function recoveryHint(entry) {
+  if (!entry.info) return 'Confirm this local PDF opens in Acrobat and try a fresh copy from the source.'
+  if (/template conflicts/i.test(entry.error))
+    return 'Check the cover in Original preview, then set Report format to Auto-detect and try again.'
+  if (/\blayers?\b|optional content|OCProperties/i.test(entry.error))
+    return 'Check the Layers panel in Acrobat for hidden or alternate content. Use the original standalone report if available. Avoid flattening the PDF.'
+  if (/portfolio|attachment|embedded file|associated file/i.test(entry.error))
+    return 'Inspect the file in Acrobat. If the report is inside a collection, save the report itself as a separate PDF and open that copy here.'
+  if (entry.info.format === 'line' && /table|row|header|fiscal|funding|phase|column|amount/i.test(entry.error))
+    return 'In Original preview, check the fiscal years and the Phase Funding Details rows on both sides of the page break. Review any unusual rows in Acrobat.'
+  return 'Compare the report with its source in Acrobat. Keep any unsupported content intact for manual review.'
+}
+
 function showResults(entry) {
   const results = byId('results')
   if (entry.error) {
+    if (!byId('diagnostics').hidden) byId('diagnostics').open = true
     results.append(el('h3', 'No output created'), el('p', entry.error, 'alert'),
-      el('p', 'The original is unchanged. Review the file and selected settings before trying again.', 'verification'))
+      el('p', 'The original is unchanged. ' + recoveryHint(entry), 'verification'))
     return
   }
   if (!entry.output) return
@@ -577,6 +719,7 @@ function showResults(entry) {
     labels.existingTables = 'Original tables'
     labels.unassociatedInputRuns = 'Input text runs outside tags'
   }
+  if (report.cidRegistriesReconciled) labels.cidRegistriesReconciled = 'Font registries matched'
   if (report.staleAttributesRemoved) labels.staleAttributesRemoved = 'Stale attributes removed'
   if (report.tagsWithAttributeRepairs) labels.tagsWithAttributeRepairs = 'Tags with attribute repairs'
   for (const [key, label] of Object.entries(labels)) {
@@ -598,11 +741,15 @@ function showResults(entry) {
 
 byId('process').onclick = async () => {
   if (busy || reading) return
-  const targets = queue.filter(entry => !incompatible(entry))
+  const choice = mode()
+  const targets = queue.filter(entry => !incompatible(entry, choice))
   if (!targets.length) return
-  const settings = { mode: mode(), template: mode() === 'strip' ? 'auto' : byId('template').value, ...getOptions() }
+  const settings = { template: byId('template').value, ...getOptions() }
   busy = true
   notice()
+  // Keep individual previous downloads for skipped files, but never mix them
+  // into the ZIP of fresh outputs.
+  for (const entry of queue) entry.inBatch = false
   for (const entry of targets) {
     entry.error = ''
     entry.output = null
@@ -620,7 +767,9 @@ byId('process').onclick = async () => {
     }
     update(0, 'Opening…')
     try {
-      entry.output = await processPDF(await readFile(entry.file), { ...settings }, update)
+      const mode = routeMode(entry, choice)
+      entry.output = await processPDF(await readFile(entry.file), { ...settings, mode }, update)
+      entry.inBatch = true
     } catch (error) {
       entry.error = message(error)
     }
@@ -632,6 +781,7 @@ byId('process').onclick = async () => {
   busy = false
   const saved = targets.filter(entry => entry.output).length
   byId('status').textContent = saved + ' of ' + targets.length + ' outputs ready.' +
+    (targets.length < queue.length ? ' ' + (queue.length - targets.length) + ' skipped.' : '') +
     (saved < targets.length ? ' See file details for errors.' : ' Review results before use.')
   if (!targets.includes(selected)) selectFile(targets[0])
   refresh()

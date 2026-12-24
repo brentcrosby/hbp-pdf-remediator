@@ -9,6 +9,7 @@ import {
   PDFString
 } from 'pdf-lib'
 import { N, raw, get, list, decode, readPage } from './streams.js'
+import { features, diagnostics, preservedResources } from './features.js'
 export const str = (s) => PDFHexString.fromText(s)
 export const key = (page, id) => page + ':' + id
 export const name = (o) => o?.decodeText?.()
@@ -27,27 +28,28 @@ export function preflight(doc, strip) {
   const c = doc.catalog
   if (get(c, 'Perms') || list(get(get(c, 'AcroForm'), 'Fields')).length || get(get(c, 'AcroForm'), 'XFA'))
     throw Error('Signed documents and interactive forms are outside the safe processing scope.')
-  if (get(c, 'OCProperties') || get(c, 'Collection') || get(c, 'AF') || get(get(c, 'Names'), 'EmbeddedFiles'))
-    throw Error('Layers, portfolios and embedded files need manual review.')
-  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
-    const d = obj.dict instanceof PDFDict ? obj.dict : obj
-    if (!(d instanceof PDFDict)) continue
-    const type = name(get(d, 'Type')),
-      sub = name(get(d, 'Subtype'))
-    if (
-      type === 'Sig' ||
-      type === 'EmbeddedFile' ||
-      raw(d, 'ByteRange') ||
-      name(get(d, 'S')) === 'JavaScript'
-    )
-      throw Error('Signatures, embedded files or active content require manual review.')
-    if (sub === 'Form' && (get(d, 'StructParents') || !strip || /\/MCID\b/.test(decode(obj))))
-      throw Error('This PDF uses nested Form XObjects. Page-level remediation would be incomplete.')
-    if (raw(d, 'ActualText') && raw(d, 'S'))
-      throw Error(
-        'A structure element provides replacement text. Retain it in Acrobat to protect the original semantics.'
-      )
+  // A save from Acrobat can leave empty indexes and unused objects. Inspect
+  // live resources before deciding which operations can be performed.
+  sweep(doc.context)
+  const f = features(doc)
+  if (f.active) throw Error('A signature or active PDF action requires separate review.')
+  if (f.names < 0) throw Error('The attachment index is malformed. Check Embedded Files in Acrobat.')
+  if (f.portfolio)
+    throw Error('This PDF is a portfolio. Open the individual report inside it and select that PDF.')
+  if (f.actual)
+    throw Error('A structure element supplies ActualText. Preserve the replacement text in Acrobat.')
+  for (const [, obj] of f.forms) {
+    if (raw(obj.dict, 'StructParents') || /\/MCID\b/.test(decode(obj)))
+      throw Error('A nested page form owns marked content. Its structure needs separate review.')
   }
+  // Remove only demonstrably empty indexes. Real layers and attachments are
+  // retained, then checked when reopening the output.
+  for (const key of f.empty) drop(key === 'EmbeddedFiles' ? get(c, 'Names') : c, key)
+  const preserved = preservedResources(doc)
+  preserved.empty = f.empty
+  preserved.layers = f.layers || f.groups.length
+  preserved.attachments = f.hasFiles || preserved.fileCount > 0
+  preserved.forms = f.forms.length
   for (const p of doc.getPages()) {
     if (!strip) {
       const box = p.getMediaBox(),
@@ -68,6 +70,7 @@ export function preflight(doc, strip) {
         throw Error('Unexpected annotation type. Check annotations in Acrobat.')
     }
   }
+  return preserved
 }
 export function detect(runs) {
   const text = runs
@@ -75,8 +78,16 @@ export function detect(runs) {
     .join(' ')
     .replace(/\s+/g, ' ')
   if (!/Highway Bridge Program/i.test(text)) return 'unknown'
-  if (/lump\s*sum/i.test(text)) return 'lump'
-  if (/line\s*item|individually listed/i.test(text)) return 'line'
+  // The two lump sum reports share a title and refer to the same program.
+  // Use their distinct cover instructions, including the Non-MPO variant.
+  const k = text.toLowerCase().replace(/[\s"“”]/g, '')
+  const backup = /lumpsumbackup|backupprojectinformation/.test(k)
+  const item = /lumpsumitem|providesthehbplumpsumamounts|summarizeshowmuchhbpfundsshouldbeprogrammedaslumpsum/.test(k)
+  const line = /lineitem|individuallylisted/.test(k)
+  if (Number(backup) + Number(item) + Number(line) !== 1) return 'unknown'
+  if (item) return 'item'
+  if (backup) return 'lump'
+  if (line) return 'line'
   return 'unknown'
 }
 // Reconcile forward references with the reverse index instead of trusting either in isolation.
@@ -161,7 +172,7 @@ export async function inspect(bytes) {
     /* strip may still be safe */
   }
   const tree = inspectTree(doc)
-  return { format, tagged: !!tree.root, tags: tree.nodes.length, pages: doc.getPageCount() }
+  return { format, tagged: !!tree.root, tags: tree.nodes.length, pages: doc.getPageCount(), diagnostics: diagnostics(doc, tree, format) }
 }
 // Remove inherited identification before validation. A previous assertion cannot be carried
 // forward to a newly modified file. Preserve unrelated XMP properties when possible.

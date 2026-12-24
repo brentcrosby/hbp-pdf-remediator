@@ -29,6 +29,7 @@ function lines(items) {
 const heading = /^(?:phase|fundsource|pe|r\/w|con)summary:?prior/
 const region = /^(?:mpo|region(?:al)?|district|county|statewide)(?:summary|totals?):/
 const detailTitle = /^phasefundingdetails:?$/
+const itemTitle = /^projectcoststobeprogrammedunderconstruction:?$/
 const stamp = /^\d{1,2}\/\d{1,2}\/\d{2,4},?\d{1,2}:\d{2}(am|pm)$/
 const amount = /^(?:[-+−]?\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\([\d,.]+\))$/
 const descriptions = {
@@ -56,20 +57,36 @@ function grid(row) {
   const left = labels[0].x - 32
   const split = line => {
     const fields = labels.map(() => [])
-    for (const t of line) {
+    for (let j = 0; j < line.length; j++) {
+      const t = line[j]
       if (t.x < left) continue
       const i = labels.findLastIndex(h => t.x >= h.x - 30)
-      if (i < 0 || t.x - labels[i].x > 39 || fields[i].length || !amount.test(t.text.trim())) {
+      const cell = [t]
+      // Paper Capture sometimes splits a thousands-grouped amount into
+      // adjacent fragments. Require a single baseline and strict comma
+      // grouping. Keep all original operations, including negative signs.
+      if (t.invisible) {
+        while (cell.length < 4) {
+          const last = cell.at(-1), next = line[j + 1]
+          if (!next?.invisible || !/^[\d,]+$/.test(next.text.trim()) || Math.abs(next.y - t.y) >= 2 ||
+              Math.abs(next.x - last.x - last.width) >= 4) break
+          cell.push(line[++j])
+        }
+      }
+      const value = cell.map(run => run.text.trim()).join('')
+      if (i < 0 || t.x - labels[i].x > 39 || fields[i].length || !amount.test(value) ||
+          (cell.length > 1 && (!/^[-−]?\d{1,3}(?:,\d{3})+$/.test(value) ||
+            cell.every(run => amount.test(run.text.trim()))))) {
         problem(line, 'ambiguous amount or column position')
       }
       // Verify alignment independently against the right edge of each
       // amount. In these templates that edge falls 14–29 pt to the right
       // of the center of the corresponding header. Permit a small margin.
-      const offset = t.x + t.width - labels[i].x - labels[i].width / 2
+      const offset = cell.at(-1).x + cell.at(-1).width - labels[i].x - labels[i].width / 2
       if (!Number.isFinite(offset) || offset < 4 || offset > 39) {
         problem(line, 'amount does not align with its column heading')
       }
-      fields[i].push(t)
+      fields[i].push(...cell)
     }
     return fields
   }
@@ -81,7 +98,8 @@ function standard(rows, title, context, summaries, discrepancies) {
   const label = title || g.prefix
   if (!label.length || (title && g.prefix.length)) problem(rows[0], 'unexpected corner heading')
   const kind = key(label).replace(/summary:?$/, '')
-  const description = title ? 'Funding totals by source and fiscal year' : descriptions[kind]
+  const description = itemTitle.test(kind) ? 'Lump sum project costs programmed under construction by funding source and fiscal year' :
+    title ? 'Funding totals by source and fiscal year' : descriptions[kind]
   if (!description) problem(rows[0], 'unrecognized summary')
   // The title is printed in the top-left cell of the project grid. In a
   // regional grid the equivalent "Totals" heading is directly above it.
@@ -98,7 +116,7 @@ function standard(rows, title, context, summaries, discrepancies) {
     const cells = g.split(row)
     // An OCR error and a legitimate rounding discrepancy can look the
     // same. Flag displayed whole-dollar differences without altering data.
-    const printed = group => Number(words(group).replaceAll(',', ''))
+    const printed = group => Number(key(group).replaceAll(',', ''))
     const entries = cells.slice(0, -1).filter(c => c.length).map(printed)
     const total = printed(cells.at(-1))
     if (cells.at(-1).length && entries.length && entries.every(Number.isSafeInteger) &&
@@ -113,11 +131,39 @@ function standard(rows, title, context, summaries, discrepancies) {
   return node('Table', output, summaries ? { summary: description + context + '.' } : {})
 }
 
+// A Lump Sum Item is an agency-wide construction grid. Its agency name
+// and count sit above the title, sometimes inside the running-header band.
+function itemPage(rows, out, summaries, discrepancies, warnings) {
+  const [agency, count, title, ...body] = rows
+  if (!agency || !count || !title || !body.length || !itemTitle.test(key(title)))
+    problem(agency || [], 'expected agency, project count and Lump Sum Item construction grid')
+  const code = agency[0].text.trim()
+  const name = agency.slice(1)
+  if (!/^(?:\d+|x+)$/i.test(code) || !/[a-z]/i.test(key(name)) ||
+      name.some(t => amount.test(t.text.trim()))) problem(agency, 'unclear agency code or name')
+  const page = agency[0].page + 1
+  if (/^x+$/i.test(code)) warnings.push('Verify the agency code on page ' + page + '. The printed placeholder was retained.')
+  if (!/^numberofprojects:\d+(?:,\d{3})*$/.test(key(count))) {
+    if (!count.every(t => t.invisible) || !/^numberofprojects:[a-z\d]{1,5}$/.test(key(count)))
+      problem(count, 'unclear project count')
+    warnings.push('The OCR project count on page ' + page + ' is not numeric. Compare it with the image and correct the source text manually.')
+  }
+  const table = standard(body, title, ' for ' + words(name), summaries, discrepancies)
+  const sources = table.kids.slice(1).map(row => key(row.kids[0].kids))
+  if (!sources.includes('fed$') || sources.some(s => !/^(fed\$|localmatch|lssrpbond|localac|total:?)$/.test(s)))
+    problem(title, 'unrecognized Lump Sum Item funding rows')
+  out.push(node('H2', agency), P(count), table)
+}
+
 // A phase may run across multiple physical pages. Keep its printed header
 // once. The three leading columns are Proj id, Funds Src and Phase.
-function history(row, index, context, summaries) {
+function history(row, index, context, summaries, mixedIds) {
   const g = grid(row)
-  const prefix = [between(g.prefix, 0, 60), between(g.prefix, 60, 123), between(g.prefix, 123, g.left)]
+  // Some FileMaker print origins shift the complete grid left. Anchor
+  // record boundaries to the printed project header on the first page.
+  const dx = row[0].x - 30
+  if (Math.abs(dx) > 16) problem(row, 'unknown funding history origin')
+  const prefix = [between(g.prefix, 0, 60 + dx), between(g.prefix, 60 + dx, 123 + dx), between(g.prefix, 123 + dx, g.left)]
   if (prefix.map(key).join('|') !== 'projid|fundssrc|phase') problem(row, 'unknown funding history header')
   const id = 'HBP-D' + index
   const cols = [...prefix, ...g.labels.map(t => [t])].map((kids, i) => TH(kids, 'Column', { id: id + '-C' + i }))
@@ -126,12 +172,14 @@ function history(row, index, context, summaries) {
   let phase, projectID
   const add = rows => {
     const main = rows[0]
-    const project = between(main, 0, 60)
-    const type = between(main, 123, g.left)
+    const project = between(main, 0, 60 + dx)
+    const type = between(main, 123 + dx, g.left)
     const n = rows.findIndex(r => /^fed\.?reimb\.?rate:/.test(key(r)))
     if (n < 1 || !/^\d+$/.test(key(project)) || !/^(pe|r\/w|con)$/.test(key(type)) ||
         (phase && phase !== key(type))) problem(main, 'unknown phase or missing reimbursement history')
-    if (projectID && projectID !== key(project)) problem(main, 'project changed within a single funding history')
+    // A printed phase history can contain multiple bridge IDs. Every
+    // record starts with its own explicit ID and has isolated TH references.
+    if (projectID && projectID !== key(project)) mixedIds.add(main[0].page + 1)
     projectID = key(project)
     phase = key(type)
     if (summaries) table.summary = words(type) + ' funding history by source and fiscal year' + context +
@@ -141,9 +189,9 @@ function history(row, index, context, summaries) {
     const flags = []
     const sources = []
     for (const [j, row] of rows.slice(0, n).entries()) {
-      const src = between(row, 60, 123)
+      const src = between(row, 60 + dx, 123 + dx)
       if (!src.length || src.some(t => amount.test(t.text.trim())) ||
-          (j && row.some(t => t.x < 60 || (t.x >= 123 && t.x < g.left)))) {
+          (j && row.some(t => t.x < 60 + dx || (t.x >= 123 + dx && t.x < g.left)))) {
         problem(row, 'unrecognized funding source or continuation')
       }
       const source = rid + '-source' + j
@@ -166,19 +214,19 @@ function history(row, index, context, summaries) {
     // Keep the history in paragraph order within a spanning note cell.
     // The far-right Total: and amount still form a header/data pair.
     const info = rows[n]
-    const rate = between(info, 0, 135)
-    const total = between(info, 638, 673)
-    const value = info.filter(t => t.x >= 673)
+    const rate = between(info, 0, 135 + dx)
+    const total = between(info, 638 + dx, 673 + dx)
+    const value = info.filter(t => t.x >= 673 + dx)
     if (!/^total:$/.test(key(total)) || value.length > 1 || (value.length && !amount.test(key(value)))) {
       problem(info, 'uncertain funding history total')
     }
-    const notes = [between(info, 135, 638), ...rows.slice(n + 1)]
+    const notes = [between(info, 135 + dx, 638 + dx), ...rows.slice(n + 1)]
     const paragraphs = []
     if (flags.length) paragraphs.push(P(flags))
     paragraphs.push(P(rate))
     for (const [i, line] of notes.entries()) {
       if (!line.length) continue
-      if (i && (line[0].x < 134 || line[0].x > 165)) problem(line, 'uncertain continuation of history note')
+      if (i && (line[0].x < 134 + dx || line[0].x > 165 + dx)) problem(line, 'uncertain continuation of history note')
       if (!i || /^\d{1,2}\/\d{1,2}\/\d{2,4}/.test(key(line))) paragraphs.push(P(line))
       else paragraphs.at(-1).kids.push(...line)
     }
@@ -204,13 +252,19 @@ function cover(rows, out, warnings) {
     if (row === h) { out.push(node('H1', h)); continue }
     if (stamp.test(k)) { date = k; out.push(P(row)); continue }
     if (/^noteid:/.test(k)) { current = undefined; out.push(P(row)); continue }
-    const label = row.findIndex(t => /^\d+\)$/.test(t.text.trim()))
+    // OCR occasionally splits a number from its ')' or combines the
+    // Notes heading and first label into an indivisible text operation.
+    const joined = /^notes:?1\)$/.test(key(row.slice(0, 1)))
+    const split = /^\d+$/.test(row[0].text.trim()) && row[1]?.text.trim() === ')'
+    const label = joined || split ? 0 : row.findIndex(t => /^\d+\)$/.test(t.text.trim()))
     if (label >= 0) {
+      if (joined) warnings.push('Check the first cover note. The source combines Notes and its first list label in one text operation.')
       if (label) out.push(node(/^notes:?$/.test(key(row.slice(0, label))) ? 'H2' : 'P', row.slice(0, label)))
       if (!list) { list = node('L', []); out.push(list) }
       current = node('LBody', [])
-      list.kids.push(node('LI', [node('Lbl', [row[label]]), current]))
-      if (row.length > label + 1) current.kids.push(P(row.slice(label + 1)))
+      const end = label + (split ? 2 : 1)
+      list.kids.push(node('LI', [node('Lbl', row.slice(label, end)), current]))
+      if (row.length > end) current.kids.push(P(row.slice(end)))
     } else if (current) {
       if (/^https?:/.test(k) || !current.kids.length) current.kids.push(P(row))
       else current.kids.at(-1).kids.push(...row)
@@ -227,11 +281,11 @@ function cover(rows, out, warnings) {
 }
 
 export function layout(pages, format, options = {}, warnings = []) {
-  if (!['lump', 'line'].includes(format)) throw new Error('Choose a recognized HBP report format.')
+  if (!['lump', 'line', 'item'].includes(format)) throw new Error('Choose a recognized HBP report format.')
   const out = []
   const { running = true, numbers = true, summaries = true } = options
   const lump = format === 'lump'
-  const codes = new Set()
+  const codes = new Set(), mixedIds = new Set(), ocrEdges = new Set()
   const oddIds = [], discrepancies = [], encoding = []
   let county, agencyHeader, fiscalHeader, context = '', ongoing, details = 0
   let first
@@ -244,13 +298,14 @@ export function layout(pages, format, options = {}, warnings = []) {
   // when the same timestamp was found on the cover.
   function footer(row) {
     if (!row.length) return
-    for (const group of [between(row, 0, 290), between(row, 290, 490), between(row, 490, 680)]) {
+    const boundary = format === 'item' ? 650 : 680
+    for (const group of [between(row, 0, 290), between(row, 290, 490), between(row, 490, boundary)]) {
       const k = key(group)
-      const known = /^(caltrans,divisionoflocalassistance|det\d+fl\d+smltxt(?:brf)?)$/.test(k)
+      const known = /^(caltrans,divisionoflocalassistance|det\d+fl\d+smltxt(?:brf)?|lumpsum[il]tem\d+fl\d+)$/.test(k)
       runningText(group, k === first.date || (known && codes.has(k)), 'Footer')
       if (known) codes.add(k)
     }
-    const page = row.filter(t => t.x >= 680)
+    const page = row.filter(t => t.x >= boundary)
     if (!page.length) return
     // Single-character S and ? are known OCR readings of page numerals.
     const number = /^page(?:\d+(?:of\d+)?|[s?])$/.test(key(page))
@@ -263,12 +318,40 @@ export function layout(pages, format, options = {}, warnings = []) {
     const foot = rows.length && rows.at(-1)[0].y > 579 &&
       /(?:caltrans,divisionoflocalassistance|page(?:\d+|[s?])$)/.test(key(rows.at(-1))) ? rows.pop() : []
     if (!index) {
-      if (rows.some(r => heading.test(key(r)) || detailTitle.test(key(r)) || region.test(key(r)))) {
+      if (rows.some(r => heading.test(key(r)) || detailTitle.test(key(r)) || region.test(key(r)) || itemTitle.test(key(r)))) {
         problem(page, 'expected a separate report cover before financial data')
       }
       first = cover(rows, out, warnings)
       footer(foot)
       continue
+    }
+    if (format === 'item') {
+      if (rows.length && rows[0][0].y < 64 && key(rows[0]) === first.title) runningText(rows.shift(), true)
+      itemPage(rows, out, summaries, discrepancies, warnings)
+      footer(foot)
+      continue
+    }
+    // Some FileMaker pages have an isolated missing glyph in the footer
+    // margin above the actual footer. Keep it separate and flag its page.
+    const isolated = !lump && foot.length && rows.length && rows.at(-1)[0].y > 579 &&
+      /^[\ufffd-\uffff]+$/.test(key(rows.at(-1))) ? rows.pop() : []
+    if (!lump) {
+      // In Paper Capture scans the invisible OCR layer can read a vertical
+      // rule as capital I. Only isolate the two known table-header edges,
+      // never an amount, a source name, or a visible text operation.
+      const edge = (t, x) => t?.invisible && t.text.trim() === 'I' && Math.abs(t.x - x) < 1 &&
+        (t.width < 6 || (x === 198 && Math.abs(t.width - 541) < 1))
+      for (const row of rows) {
+        if (!/^(?:responsibleagencyi?|projidfundssrcphase)prior(?:\d{2}\/\d{2})+beyondtotali?$/.test(key(row))) continue
+        const glyphs = []
+        const i = row.findIndex((t, i) => edge(t, 198) && row[i + 1]?.text.trim() === 'Prior')
+        if (i >= 0) glyphs.push(...row.splice(i, 1))
+        if (edge(row.at(-1), 738) && row.at(-2)?.text.trim() === 'Total') glyphs.push(row.pop())
+        if (glyphs.length) {
+          ocrEdges.add(index + 1)
+          out.push(options.decorative === false ? P(glyphs) : node('Artifact', glyphs, { subtype: 'Layout' }))
+        }
+      }
     }
     // Only exact repetitions of the title and boilerplate are artifacts.
     if (rows.length && rows[0][0].y < 64 && key(rows[0]) === first.title) runningText(rows.shift(), true)
@@ -282,7 +365,7 @@ export function layout(pages, format, options = {}, warnings = []) {
       county = k
     }
     const headers = rows.length && /^responsibleagency/.test(key(rows[0])) ? rows.shift() : []
-    const current = headers.length ? key(headers) : ''
+    let current = headers.length ? key(headers) : ''
     if (!rows.length) problem(page, 'missing report content')
 
     // In a project block the left label and ID precede the description,
@@ -293,7 +376,10 @@ export function layout(pages, format, options = {}, warnings = []) {
       const line = description[0]
       if (description.some(r => r.some(t => t.x < 57 && /^\d+$/.test(t.text.trim())) ||
           /^fed\.?reimb\.?rate:/.test(key(r)))) problem(line, 'project and history rows overlap')
-      const agency = between(line, 0, lump ? 175 : 214)
+      // The description begins just after the left edge of Prior. Some
+      // print origins move the first word left of the usual 214 pt split.
+      const prior = rows[0].find(t => /^prior$/i.test(t.text.trim()))
+      const agency = between(line, 0, lump ? 175 : Math.min(214, (prior?.x ?? 203) + 11))
       const agencyTitle = between(headers, 0, 175)
       const identifier = lump ? between(line, 175, 214) : []
       const identifierTitle = lump ? between(headers, 175, 214) : []
@@ -332,8 +418,19 @@ export function layout(pages, format, options = {}, warnings = []) {
       }
       ongoing = undefined
     } else if (headers.length) {
+      // On some continuation pages the OCR reads the underline as
+      // underscores between letters. Only recognize it as a repeated
+      // heading when *every* year and label matches the previous page.
+      let years = key(headers.filter(t => t.x >= 175))
+      if (!lump && fiscalHeader && headers.every(t => t.invisible) && current.includes('_') &&
+          current.replace(/[_-]/g, '') === 'responsibleagencyi' + fiscalHeader + 'i' &&
+          agencyHeader === 'responsibleagency' + fiscalHeader) {
+        ocrEdges.add(index + 1)
+        current = agencyHeader
+        years = fiscalHeader
+      }
       if (!lump && ongoing && /^\d+/.test(key(rows[0])) &&
-          fiscalHeader && key(headers.filter(t => t.x >= 175)) !== fiscalHeader) {
+          fiscalHeader && years !== fiscalHeader) {
         problem(headers, 'fiscal years changed within a funding history')
       }
       runningText(headers, agencyHeader === current)
@@ -364,7 +461,7 @@ export function layout(pages, format, options = {}, warnings = []) {
         out.push(standard(body, null, context, summaries, discrepancies))
       } else if (!lump && detailTitle.test(k)) {
         if (!rows.length) problem(row, 'missing phase funding columns')
-        ongoing = history(rows.shift(), ++details, context, summaries)
+        ongoing = history(rows.shift(), ++details, context, summaries, mixedIds)
         out.push(node('H3', row), ongoing.table)
       } else if (ongoing && isRecord(row)) {
         const record = [row]
@@ -374,6 +471,7 @@ export function layout(pages, format, options = {}, warnings = []) {
         problem(row, 'unexpected content outside a recognized project, summary or funding history')
       }
     }
+    if (isolated.length) out.push(P(isolated))
     footer(foot)
   }
   if (!out.some(n => n.role === 'Table')) warnings.push('No financial tables recognized. Check that this is a complete HBP report.')
@@ -383,6 +481,10 @@ export function layout(pages, format, options = {}, warnings = []) {
     [...new Set(discrepancies)].join(', ') + '. Check rounding and OCR. All source figures were retained.')
   if (encoding.length) warnings.push('Check character encoding on page(s) ' + encoding.join(', ') +
     '. The source contains an unmapped character or Unicode noncharacter.')
+  if (mixedIds.size) warnings.push('Review multiple project IDs in the same phase history on pages ' +
+    [...mixedIds].join(', ') + '. Each record retains its printed project ID.')
+  if (ocrEdges.size) warnings.push('Check OCR readings of table header borders as "I" or underscores on pages ' +
+    [...ocrEdges].join(', ') + '. Confirm the fiscal-year labels.')
   if (details) warnings.push('Check ' + details + ' Phase Funding Details section(s), especially row spans, dates, reimbursement rates, record totals and page breaks.')
   return out
 }
