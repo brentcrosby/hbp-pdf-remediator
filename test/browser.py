@@ -219,10 +219,7 @@ def check(page, inputs, synthetic, axe):
         page.locator('#status', has_text='outputs ready').wait_for(timeout=120000)
         assert '2 of 2 outputs ready' in page.locator('#status').inner_text(), page.locator('#queue').inner_text()
         if not synthetic and mode != 'strip' and not limited:
-            expect(page.locator('#glyph')).to_be_visible()
-            expect(page.locator('#glyph-info')).to_contain_text('Page 6')
-            expect(page.locator('#delete-glyph')).to_be_enabled(timeout=30000)
-            page.locator('#keep-glyph').click()
+            expect(page.locator('#glyph')).to_be_hidden()
         scan(mode)
         page.locator('#zip-reports').uncheck()
         expect(page.locator('#zip-name')).to_have_value('complete')
@@ -303,6 +300,8 @@ def check(page, inputs, synthetic, axe):
 
     expect(page.locator('#strict-totals')).not_to_be_checked()
     expect(page.locator('#zip-reports')).not_to_be_checked()
+    expect(page.locator('#auto-glyphs')).to_be_checked()
+    page.locator('#auto-glyphs').uncheck()
     scan('initial')
     page.locator('[data-open="guide"]').click()
     scan('testing guide')
@@ -388,6 +387,8 @@ def check(page, inputs, synthetic, axe):
     run('repair')
     if not synthetic:
         page.locator('#results button:has-text("Review glyphs")').click()
+        expect(page.locator('#glyph-list')).to_contain_text('Page 6')
+        page.locator('#all-glyphs').click()
         page.locator('#delete-glyph').click(timeout=30000)
         expect(page.locator('#glyph')).to_be_hidden(timeout=120000)
         for repeat in (False, True):

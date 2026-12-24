@@ -173,10 +173,11 @@ function winCode(b, decoder) {
 
 // Keep review candidates separate from the downloadable report. The key
 // identifies an occurrence in the immutable source, never a global replace.
-export function glyphReview(ids) {
+export function glyphReview(ids, automatic = false) {
   const maps = new Map(), decoder = new TextDecoder('windows-1252')
   const pending = [], removed = [], wanted = new Set(ids)
-  return { pending, removed, wanted,
+  const candidates = []
+  return { pending, removed, wanted, candidates,
     missing(font, b, ch) {
       if (!maps.has(font)) {
         try { maps.set(font, glyphMap(font)) } catch { maps.set(font, null) }
@@ -186,12 +187,17 @@ export function glyphReview(ids) {
         b === 0 || b >= map.limit : !map.win(winCode(b, decoder))))
     },
     decide(candidate) {
-      if (!wanted.delete(candidate.id)) {
+      const {x, y, width, height} = candidate
+      const eligible = candidate.editable && x >= 0 && y >= 0 && x + width <= 792 &&
+        y <= 612 && width > 0 && height > 0 && Number.isFinite(height)
+      const deleted = wanted.delete(candidate.id) || (automatic && eligible)
+      candidates.push({...candidate, editable: eligible, deleted})
+      if (!deleted) {
         pending.push(candidate)
         return false
       }
-      if (!candidate.editable) throw Error('This character needs manual review.')
-      const {page, x, y, code} = candidate
+      if (!eligible) throw Error('This character needs manual review.')
+      const {page, code} = candidate
       removed.push({page, x, y, code})
       return true
     }

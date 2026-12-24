@@ -48,6 +48,10 @@ const mode = () => document.querySelector('[name="mode"]:checked').value
 const routeMode = (entry, choice) => choice === 'auto' ? (entry.info.tagged ? 'repair' : 'full') : choice
 let preferredTemplate = 'auto'
 byId('template').onchange = event => { preferredTemplate = event.target.value }
+const autoGlyphs = byId('auto-glyphs')
+autoGlyphs.onchange = () => {
+  for (const entry of queue) entry.removals = null
+}
 const strictTotals = byId('strict-totals')
 const zipReports = byId('zip-reports')
 strictTotals.checked = zipReports.checked = false
@@ -293,7 +297,7 @@ function refresh() {
         'Untagged baseline' : formatNumber(issues) + ' local issue' + (issues === 1 ? '' : 's')
       const detail = mode === 'strip' ? brief :
         (pdfUa1.identified ? 'PDF/UA-1 ID included' : 'No PDF/UA-1 ID') + ' · ' + brief
-      output = modes[mode] + ' · Output ready · ' + detail + (entry.output.glyphs?.length ? ' · Review glyphs' : '')
+      output = modes[mode] + ' · Output ready · ' + detail + (entry.output.glyphs?.length ? ' · ' + entry.output.report.deletedGlyphs.length + '/' + entry.output.glyphs.length + ' glyphs removed' : '')
     }
     if (titleChanged(entry)) output = 'Title settings changed · Process again'
     else if (!output && !reason && entry.parts && choice !== 'strip' && preferences.metadata) {
@@ -329,6 +333,10 @@ function refresh() {
   byId('option-note').hidden = !notes.length || mode() === 'strip'
   const enabled = Object.values(getOptions()).filter(Boolean).length
   const uaHint = byId('ua-hint')
+  byId('glyph-option').hidden = limited || mode() === 'strip'
+  byId('glyph-note').textContent = autoGlyphs.checked ?
+    'Edits the copy only. Review or restore characters in Results.' :
+    'Keeps flagged characters for manual review in Results.'
   byId('totals-option').hidden = uaHint.hidden = mode() === 'strip'
   uaHint.textContent = enabled === Object.keys(options).length ?
     'PDF/UA-1 identification is automatic for eligible files. Verify each result before use.' :
@@ -391,7 +399,7 @@ async function importFiles(files, folders = []) {
     refresh()
     return
   }
-  const entries = accepted.map(file => ({ file, removals: [] }))
+  const entries = accepted.map(file => ({ file, removals: null }))
   for (const entry of entries) queue.push(entry)
   entries.forEach(addRow)
   selectFile(entries[0])
@@ -825,7 +833,7 @@ function showResults(entry) {
   actions.append(pdf, json)
   if (entry.output.glyphs?.length && !titleChanged(entry)) {
     const review = el('button', 'Review glyphs (' + entry.output.glyphs.length + ')', 'button')
-    review.onclick = () => { if (!busy && !reading) reviewGlyphs([entry]) }
+    review.onclick = () => { if (!busy && !reading) reviewGlyphs(entry) }
     actions.append(review)
   }
   if (report.deletedGlyphs?.length)
@@ -910,9 +918,9 @@ byId('process').onclick = async () => {
     update(0, 'Opening…')
     try {
       const mode = routeMode(entry, choice)
-      const removeGlyphs = mode !== 'strip' && settings.tables ? entry.removals : []
+      const removeGlyphs = mode !== 'strip' && settings.tables ? entry.removals || [] : []
       entry.output = await processPDF(await readFile(entry.file), {
-        ...settings, mode, ...titleSettings(entry), removeGlyphs
+        ...settings, mode, ...titleSettings(entry), removeGlyphs, autoGlyphs: autoGlyphs.checked && entry.removals === null
       }, update)
       entry.inBatch = true
     } catch (error) {
@@ -932,89 +940,103 @@ byId('process').onclick = async () => {
   refresh()
   if (!document.querySelector('dialog[open]')) {
     if (!byId('results').hidden) byId('results-tab').focus()
-    const flagged = targets.filter(e => e.output?.glyphs?.length)
-    if (flagged.length) await reviewGlyphs(flagged)
   }
 }
 refresh()
 
-// Finish the batch before prompting. Rebuild from the original for each
-// approved edit. The last verified output remains available on failure.
-async function reviewGlyphs(entries) {
-  const dialog = byId('glyph'), crop = byId('glyph-crop'), info = byId('glyph-info')
-  const keep = byId('keep-glyph'), remove = byId('delete-glyph'), stop = byId('glyph-stop')
-  const help = byId('glyph-help')
-  let cancelled = false, dirty = false, task
-  dialog.oncancel = event => { if (dirty) event.preventDefault() }
-  stop.onclick = () => dialog.close()
-  dialog.showModal()
-  try {
-    for (const entry of entries) {
-      const candidates = entry.output.glyphs
-      for (const [index, g] of candidates.entries()) {
-        if (!dialog.open || cancelled) return
-        info.textContent = entry.file.name + ' · Page ' + g.page + ' · ' + (index+1) + ' of ' +
-          candidates.length + ' · Code ' + g.code
-        const ctx = crop.getContext('2d')
-        ctx.clearRect(0, 0, crop.width, crop.height)
-        remove.disabled = true
-        keep.disabled = true
-        help.textContent = 'Rendering the original page…'
+// Keep original-page crops out of the export. Render only near the viewport.
+function reviewGlyphs(entry) {
+  const dialog = byId('glyph'), list = byId('glyph-list'), help = byId('glyph-help')
+  const apply = byId('delete-glyph'), all = byId('all-glyphs'), none = byId('no-glyphs')
+  const stop = byId('glyph-stop'), cancel = byId('keep-glyph')
+  const candidates = entry.output.glyphs
+  let saving = false, closed = false, task
+  const source = readFile(entry.file).then(data => {
+    if (closed) return
+    task = getDocument({data, enableXfa:false, isEvalSupported:false, useWasm:false,
+      useWorkerFetch:false, disableAutoFetch:true, wasmUrl:new URL('./decoders/',document.baseURI).href})
+    return task.promise
+  }).catch(() => null)
+  const observer = new IntersectionObserver(changes => {
+    for (const change of changes) {
+      const crop = change.target
+      if (!change.isIntersecting) continue
+      observer.unobserve(crop)
+      const g = candidates[Number(crop.dataset.index)]
+      void (async () => {
         try {
-          if (!task) task = getDocument({data: await readFile(entry.file), enableXfa:false,
-            isEvalSupported:false, useWasm:false, useWorkerFetch:false, disableAutoFetch:true,
-            wasmUrl:new URL('./decoders/',document.baseURI).href})
+          if (!await source || closed) throw Error()
+          const ctx = crop.getContext('2d')
           const page = await (await task.promise).getPage(g.page)
           const scale = 5, viewport = page.getViewport({scale})
           const x = Math.min(Math.max(0, scale*(g.x+g.width/2)-crop.width/2), viewport.width-crop.width)
           const y = Math.min(Math.max(0, scale*(g.y-g.height/3)-crop.height/2), viewport.height-crop.height)
           await page.render({canvasContext:ctx,viewport,transform:[1,0,0,1,-x,-y]}).promise
-          if (!dialog.open) return
+          if (closed) return
           ctx.lineWidth = 4
           ctx.strokeStyle = '#b73312'
           ctx.strokeRect(g.x*scale-x-3,(g.y-g.height)*scale-y-3,g.width*scale+6,g.height*scale*1.25+6)
-          const safe = g.editable && g.x >= 0 && g.y >= 0 && g.x+g.width <= 792 && g.y <= 612
-          remove.disabled = !safe
-          help.textContent = safe ?
-            'The outlined code may appear blank. Delete only if it is stray. This reruns the checks and replaces the current export and its review notes. This edit carries over to repeat runs with table reconstruction until you remove the file. Your original stays unchanged.' :
-            'This character may carry meaningful text or be part of an OCR layer. Check it in Acrobat. Automatic deletion is unavailable.'
         } catch {
-          help.textContent = 'Preview unavailable. The glyph will be kept.'
+          if (!closed) crop.replaceWith(el('p','Preview unavailable. Check the original page.'))
         }
-        if (!dialog.open) return
-        keep.disabled = false
-        keep.focus()
-        const action = await new Promise(resolve => {
-          dialog.onclose = () => resolve('stop')
-          keep.onclick = () => resolve('keep')
-          remove.onclick = () => resolve('remove')
-        })
-        if (action === 'stop') return
-        if (action !== 'remove') continue
-        dirty = keep.disabled = remove.disabled = stop.disabled = true
-        help.textContent = 'Rebuilding the copy and checking PDF/UA eligibility…'
-        try {
-          const removeGlyphs = [...entry.removals,g.id]
-          const next = await processPDF(await readFile(entry.file), {...entry.output.report.options, removeGlyphs})
-          entry.output = next
-          entry.removals = removeGlyphs
-          refresh()
-          selectFile(entry)
-        } catch (error) {
-          cancelled = true
-          notice('The edit could not be verified. Previous export retained. ' + message(error))
-        } finally {
-          dirty = keep.disabled = stop.disabled = false
-        }
-      }
-      task?.destroy()
-      task = null
+      })()
     }
-  } finally {
-    task?.destroy()
-    if (dialog.open) dialog.close()
-    dialog.onclose = keep.onclick = remove.onclick = null
-    crop.width = crop.width
-    info.textContent = ''
+  }, {root:list, rootMargin:'300px'})
+  byId('glyph-info').textContent = entry.file.name + ' · ' + candidates.length + ' flagged. Check to delete, uncheck to restore.'
+  const boxes = candidates.map((g,i) => {
+    const row = el('label'), box = el('input'), crop = el('canvas')
+    box.type = 'checkbox'
+    box.disabled = !g.editable
+    box.checked = g.deleted
+    box.onchange = update
+    crop.width = 1080
+    crop.height = 312
+    crop.dataset.index = i
+    crop.setAttribute('aria-label','Original page detail with flagged character outlined')
+    row.append(box, 'Page ' + g.page + ' · ' + g.code + ' · ' +
+      (!g.editable ? 'Protected' : g.deleted ? 'Removed' : 'Kept'), crop)
+    list.append(row)
+    observer.observe(crop)
+    return box
+  })
+  function update() {
+    const n = boxes.filter(b => b.checked).length
+    help.textContent = n + ' selected for deletion. Applying replaces this copy and its review notes.'
+    apply.disabled = !boxes.some((b,i) => b.checked !== candidates[i].deleted)
   }
+  all.onclick = none.onclick = event => {
+    for (const box of boxes) if (!box.disabled) box.checked = event.currentTarget === all
+    update()
+  }
+  stop.onclick = cancel.onclick = () => dialog.close()
+  dialog.oncancel = e => { if (saving) e.preventDefault() }
+  dialog.onclose = () => {
+    closed = true
+    observer.disconnect()
+    task?.destroy()
+    list.replaceChildren()
+    all.onclick = none.onclick = apply.onclick = dialog.onclose = dialog.oncancel = null
+  }
+  apply.onclick = async () => {
+    const removeGlyphs = candidates.filter((g,i) => boxes[i].checked).map(g => g.id)
+    saving = true
+    for (const c of [apply,stop,cancel,all,none,...boxes]) c.disabled = true
+    help.textContent = 'Updating this copy and checking PDF/UA eligibility…'
+    try {
+      const next = await processPDF(await readFile(entry.file), {...entry.output.report.options, removeGlyphs})
+      entry.output = next
+      entry.removals = removeGlyphs
+      selectFile(entry)
+      dialog.close()
+    } catch (error) {
+      help.textContent = 'Previous copy retained. ' + message(error)
+    } finally {
+      saving = false
+      for (const c of [apply,stop,cancel,all,none]) c.disabled = false
+      boxes.forEach((b,i) => { b.disabled = !candidates[i].editable })
+    }
+  }
+  update()
+  dialog.showModal()
+  list.scrollTop = 0
 }

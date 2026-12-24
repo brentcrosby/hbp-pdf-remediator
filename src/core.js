@@ -207,7 +207,7 @@ async function verify(bytes, doc, report, parsed, options, preserved, identified
 }
 export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
   const start = performance.now(),
-    { removeGlyphs = [], ...settings } = opts,
+    { removeGlyphs = [], autoGlyphs = false, ...settings } = opts,
     options = { ...defaults, ...settings },
     mode = options.mode,
     strip = mode === 'strip'
@@ -224,7 +224,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
     throw Error('No existing tag tree. Auto-tag a copy in Acrobat or select Full Auto-Tagging.')
   if (mode === 'full' && tree.root)
     throw Error('This file is already tagged. Use Repair or supply a separate untagged copy.')
-  const review = glyphReview(removeGlyphs)
+  const review = glyphReview(removeGlyphs, autoGlyphs)
   const parsed = []
   for (const [i, p] of doc.getPages().entries()) {
     onProgress(
@@ -269,7 +269,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
   }
   if (review.wanted.size) throw Error('The selected glyph could not be matched. Reopen the original file.')
   report.deletedGlyphs = review.removed
-  if (review.removed.length) report.manual.push('Confirmed glyph deletions are listed in deletedGlyphs. Verify the surrounding text on each affected page.')
+  if (review.removed.length) report.manual.push('Glyph deletions are listed in deletedGlyphs. Verify the surrounding text on each affected page.')
   report.catalogChecks = { emptyIndexesRemoved: preserved.empty, layerGroups: preserved.layers,
     attachmentsRetained: preserved.attachments, pageFormsRetained: preserved.forms }
   if (preserved.layers) report.manual.push('Layer settings retained. Compare default visibility and print views in Acrobat.')
@@ -342,5 +342,5 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
     candidate => verify(candidate, doc, report, parsed, options, preserved, true))
   report.timeMs = Math.round(performance.now() - start)
   onProgress(1, 'Export ready for review')
-  return { bytes: finalBytes, report, glyphs: review.pending }
+  return { bytes: finalBytes, report, glyphs: review.candidates }
 }

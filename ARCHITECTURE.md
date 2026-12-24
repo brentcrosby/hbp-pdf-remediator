@@ -48,7 +48,7 @@ When a matching cell is reused in a reconstructed grid, inherited private geomet
 
 ## Optional character deletion
 
-The worker records the page, token offset, byte offset, character code and bounds of each candidate. Review uses PDF.js to render a local clip from the original. The UI only enables deletion after rendering. The reader accepts visible horizontal Tj or TJ text with a null, replacement or noncharacter mapping. Ordinary decoded text and OCR are protected. Each confirmation invokes the original processing options with the approved occurrence keys on the original bytes. The writer keeps other string bytes and replaces the selected code with a TJ displacement, including character spacing. Reopening verifies the revised layout and remaining text. A stale key or failed export leaves the earlier copy available. Strip and limited Repair do not edit glyphs.
+The worker records the page, token offset, byte offset, character code and bounds of each candidate. Review uses PDF.js to render a local clip from the original. The browser requests automatic deletion during the first pass by default. Preview rendering is optional. The reader accepts visible horizontal Tj or TJ text with a null, replacement or noncharacter mapping. Ordinary decoded text and OCR are protected. Applying a set of manual changes invokes the original processing options with the approved occurrence keys on the original bytes. The writer keeps other string bytes and replaces the selected code with a TJ displacement, including character spacing. Reopening verifies the revised layout and remaining text. A stale key or failed export leaves the earlier copy available. Strip and limited Repair do not edit glyphs.
 
 ## Per-document properties
 

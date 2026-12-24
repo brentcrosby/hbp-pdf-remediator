@@ -201,6 +201,10 @@
             <summary>Remediation options <span id="option-count"></span><svg class="icon"><use href="#down"/></svg></summary>
             <div id="switches"></div>
           </details>
+          <div id="glyph-option">
+            <label class="option">Auto-delete eligible flagged glyphs<input id="auto-glyphs" type="checkbox" checked autocomplete="off" aria-describedby="glyph-note"></label>
+            <p id="glyph-note">Edits the copy only. Review or restore characters in Results.</p>
+          </div>
           <label class="option" id="totals-option">Withhold PDF/UA ID if totals differ<input id="strict-totals" type="checkbox" autocomplete="off"></label>
           <p id="ua-hint"></p>
           <p id="option-note" role="status" hidden></p>
@@ -224,13 +228,14 @@
   <footer class="wrap">Independent experimental tool. No government affiliation or endorsement. Verify all outputs in Acrobat and PAC 3.</footer>
 
   <dialog id="glyph" aria-labelledby="glyph-heading" aria-describedby="glyph-info glyph-help">
-    <div class="dialog-title"><h2 id="glyph-heading">Review flagged glyph</h2><button class="plain square" id="glyph-stop" aria-label="Close and keep remaining glyphs">×</button></div>
+    <div class="dialog-title"><h2 id="glyph-heading">Review flagged glyphs</h2><button class="plain square" id="glyph-stop" aria-label="Close without applying changes">×</button></div>
     <p id="glyph-info"></p>
-    <canvas width="1080" height="312" id="glyph-crop" aria-label="Original page detail with flagged character outlined"></canvas>
+    <div class="group"><button class="button small" id="all-glyphs">Select all eligible</button><button class="button small" id="no-glyphs">Clear selection</button></div>
+    <div id="glyph-list" tabindex="0" role="region" aria-label="Original page previews"></div>
     <p id="glyph-help" role="status"></p>
     <div class="group">
-      <button class="button" id="keep-glyph" autofocus>Keep glyph</button>
-      <button class="button primary" id="delete-glyph" disabled>Delete glyph from copy</button>
+      <button class="button" id="keep-glyph" autofocus>Cancel</button>
+      <button class="button primary" id="delete-glyph">Apply changes</button>
     </div>
   </dialog>
   <dialog id="privacy" aria-labelledby="privacy-title">
@@ -245,7 +250,7 @@
     <div class="dialog-title"><h2 id="guide-title">Testing guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
     <p>Choose files or a folder containing Lump Sum Backup, Lump Sum Item and Line Item reports. Subfolders are included. Your browser may call this an upload. All processing stays on this device.</p>
     <p>Select a file to review the suggested city, report type and filename date. Edit any part to rebuild the title or enter a custom final title. Reset suggestion restores the original suggestion. The report type field only changes title text. The app uses it for the title, description, keywords and, by default, every table summary. Clear the summary checkbox to retain table-specific descriptions. Leave the field blank to keep normal settings. The printed cover stays unchanged. Apply city and date to all rebuilds titles for the current batch using each report’s own type.</p>
-    <p>Enable Use PDF titles as filenames to name each download after its title. Rename output PDFs by mode adds a mode suffix. Both are optional. Save to a new folder. Duplicate names in a ZIP use numbered folders. After processing you can review missing glyphs on the original page. Delete only confirmed stray characters. The app regenerates the copy and repeats the PDF/UA checks. Keeping a confirmed font error can prevent identification.</p>
+    <p>Enable Use PDF titles as filenames to name each download after its title. Rename output PDFs by mode adds a mode suffix. Both are optional. Save to a new folder. Duplicate names in a ZIP use numbered folders. Eligible flagged characters are removed from the copy by default during table reconstruction. Turn off auto-delete before processing to keep them. Review glyphs in Results shows the original locations. Check characters to remove them and uncheck to restore them. Apply once per file. This replaces its export and review notes. Manual choices persist until you change the auto-delete setting or remove the file.</p>
     <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes successful PDFs only by default. Enable Include JSON reports in ZIP to add the reports. Printed totals are flagged for review. Enable Withhold PDF/UA ID if totals differ before processing to make differences block identification.</p>
     <p>In <strong>Repair existing tags</strong>, open Remediation options to turn <strong>Reconstruct tables</strong> on or off. Leave it on for funding tables. Full auto-tagging always builds the tables because the input has no tags. Strip tags creates an untagged copy and skips table repair.</p>
     <ol>

@@ -49,7 +49,7 @@ Skip the B command until Adobe input exists. Also compare B against A to identif
 - Check the suggested titles. Apply a shared city and date, edit one title and switch documents. Verify that each title, summary preference and download name stays with its file.
 - Download the default ZIP and check for PDFs only. Enable JSON reports and compare each report fingerprint with its PDF. Test duplicate names and a custom ZIP name.
 - Confirm that a printed arithmetic difference triggers a caution without changing a value. Enable the optional strict totals setting and process again to check the identification decision.
-- On a test copy with a known stray glyph, keep it first, then reopen review and delete it. Verify the surrounding text, rerun after a title change and check that the deletion persists. Reimport the original to reset it.
+- On a test copy with a known stray glyph, verify automatic removal, open Review glyphs, clear the selection and apply to restore it. Select all eligible and apply once to remove it again. Verify the surrounding text, rerun after a title change and check that the deletion persists. Reimport the original to reset it.
 
 ## Version 0.4 development results
 
