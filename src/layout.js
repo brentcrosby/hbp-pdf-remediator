@@ -281,7 +281,7 @@ function cover(rows, out, warnings) {
 }
 
 export function layout(pages, format, options = {}, warnings = []) {
-  if (!['lump', 'line', 'item'].includes(format)) throw new Error('Choose a recognized HBP report format.')
+  if (!['lump', 'line', 'item'].includes(format)) throw new Error('Choose a recognized report format.')
   const out = []
   const { running = true, numbers = true, summaries = true } = options
   const lump = format === 'lump'
@@ -474,7 +474,7 @@ export function layout(pages, format, options = {}, warnings = []) {
     if (isolated.length) out.push(P(isolated))
     footer(foot)
   }
-  if (!out.some(n => n.role === 'Table')) warnings.push('No financial tables recognized. Check that this is a complete HBP report.')
+  if (!out.some(n => n.role === 'Table')) warnings.push('No financial tables recognized. Check that this is a complete report.')
   if (out.some(n => n.role === 'Table' && n.kids.length < 2)) throw new Error('Incomplete funding table. Check the page break and source data.')
   if (oddIds.length) warnings.push('Verify Project # punctuation and grouping on pages ' + oddIds.join(', ') + '. Source text was preserved.')
   if (discrepancies.length) warnings.push(discrepancies.length + ' printed row total(s) differ from the sum of displayed amounts on pages ' +

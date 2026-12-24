@@ -84,7 +84,7 @@ async function addIdentifier(bytes) {
 
 const result = (status, reason, blockingChecks = []) => ({
   status, identified: status === 'included', reason, blockingChecks,
-  humanReviewRequired: status !== 'stripped', basis: 'HBP local checks only'
+  humanReviewRequired: status !== 'stripped', basis: 'PDF Remediator local checks only'
 })
 const withhold = (reason, ids) => result('withheld', reason, ids)
 const external = new Set(['pdf-full', 'boundary', 'glyphs'])
@@ -138,7 +138,7 @@ export function uaDecision(report) {
     !scan.tables || scan.tables !== report.tables || scan.tags !== report.outputTags ||
     scan.links !== report.links || scan.pages !== report.pages || scan.format !== report.format ||
     !stats.fiscalPositions || stats.unmatchedAmountRuns !== 0)
-    return withhold('The complete HBP layout and content checks could not be confirmed.', missing)
+    return withhold('The complete report layout and content checks could not be confirmed.', missing)
   return null
 }
 

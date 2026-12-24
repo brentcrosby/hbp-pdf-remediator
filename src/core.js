@@ -282,7 +282,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
   } else {
     if (options.template !== 'auto' && options.template !== format)
       throw Error('The selected template conflicts with the cover text. Check the original report.')
-    if (format === 'unknown') throw Error('Unrecognized HBP cover. No template-based changes were made.')
+    if (format === 'unknown') throw Error('Unrecognized report cover. No template-based changes were made.')
     if (!options.tables && mode === 'full')
       throw Error('Full auto-tagging requires table reconstruction to preserve financial semantics.')
     const disabled = Object.keys(options).filter((k) => options[k] === false)
@@ -295,7 +295,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
     onProgress(0.43, 'Matching fiscal columns and reading order')
     const runs = parsed.map((p) => p.runs)
     const plan = layout(runs, format, options, report.warnings)
-    if (!plan.some((t) => t.role === 'Table')) throw Error('No supported HBP financial table was recognized.')
+    if (!plan.some((t) => t.role === 'Table')) throw Error('No supported financial table was recognized.')
     verifyPlan(plan, runs.flat())
     onProgress(0.53, 'Associating page content and annotations')
     const title = (options.tables ? writeStructure : preserveStructure)(

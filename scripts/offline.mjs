@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const dest = resolve(process.argv[2] || 'HBP-Remediator.html')
+const dest = resolve(process.argv[2] || 'PDF-Remediator.html')
 const dist = process.argv[3] ? resolve(process.argv[3]) : join(root, 'dist')
 const read = name => readFileSync(join(dist, name), 'utf8').replace(/\r\n?/g, '\n')
 function asset(regex) {

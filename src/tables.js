@@ -59,12 +59,12 @@ export function tables({ nodes, rows: tables, amountCandidates, stats, ctx, attr
     'Indirect coverage can be correct, especially for column titles above row labels. Verify how PAC and your screen reader handle it.',
     'review',
   )
-  const project = (id, label, note) => rule(elem, id, label, 'HBP', apply && known, note, 'review')
+  const project = (id, label, note) => rule(elem, id, label, 'Project', apply && known, note, 'review')
   const summary = rule(
     elem,
     'summary',
     'Each table has a Summary attribute',
-    'HBP',
+    'Project',
     apply && known,
     'Check that the summary is meaningful and matches the table.',
   )
@@ -73,7 +73,7 @@ export function tables({ nodes, rows: tables, amountCandidates, stats, ctx, attr
     'Financial data has row and fiscal context',
     'Checks whole-dollar amounts and zeroes for row and column associations.',
   )
-  const history = rule(elem, 'phase-context', 'Phase records match their funding sources and notes', 'HBP',
+  const history = rule(elem, 'phase-context', 'Phase records match their funding sources and notes', 'Project',
     apply && known, 'Checks project, phase, source, fiscal column, total and spanning note references in recognized history grids.')
   const aligned = project('fiscal-alignment', 'Amount position agrees with the tagged fiscal column',
     'A position mismatch warrants comparing the printed column, sign and row against the source.')
@@ -85,7 +85,7 @@ export function tables({ nodes, rows: tables, amountCandidates, stats, ctx, attr
     'Printed row totals compared with components',
     'Data review only. Compare differences with the source, including rounding and OCR. Printed values are preserved. This caution only blocks identification when the optional totals setting is on.',
   )
-  const tt = rule(elem, 'tables', 'At least one data table exists', 'HBP', known)
+  const tt = rule(elem, 'tables', 'At least one data table exists', 'Project', known)
   if (!apply) tt('No tagged tables found.')
   for (const n of nodes) {
     const p = n.parent?.role

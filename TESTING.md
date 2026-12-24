@@ -1,4 +1,4 @@
-# Testing the HBP PDF remediator
+# Testing PDF Remediator
 
 **Acrobat Pro and PAC 3 have not been run.** The three AMBAG samples already contain tags. Repairing those files exercises the repair engine, but a matched trial with fresh Acrobat auto-tags is still pending. Use Repair first when you have a tagged document. Full Auto-Tagging remains experimental.
 
@@ -169,7 +169,7 @@ python -m playwright install chromium
 python test/browser.py
 python test/browser.py --originals ../lump.pdf ../line.pdf
 npm run offline
-python test/browser.py --offline ../HBP-Remediator.html --originals ../lump.pdf ../line.pdf
+python test/browser.py --offline ../PDF-Remediator.html --originals ../lump.pdf ../line.pdf
 ~~~
 
 An offline Chromium run with other tests running concurrently gave the following worker times, including reopening the export and checking the final identifier where applicable. These are observations on these editions. They exclude preview, queue time, Acrobat processing, downloading and manual review.

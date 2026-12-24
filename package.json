@@ -1,12 +1,12 @@
 {
-  "name": "hbp-pdf-remediator",
+  "name": "pdf-remediator",
   "version": "0.9.0",
-  "description": "Local, experimental browser remediation for three Highway Bridge Program PDF report layouts.",
+  "description": "Local, experimental browser remediation for supported financial report layouts.",
   "scripts": {
     "test": "node --test test/*.test.js",
     "build": "node scripts/notices.mjs && vite build && node scripts/publish-assets.mjs",
     "dev": "vite --host 127.0.0.1",
-    "offline": "npm run build && node scripts/offline.mjs ../HBP-Remediator.html"
+    "offline": "npm run build && node scripts/offline.mjs ../PDF-Remediator.html"
   },
   "license": "MIT",
   "type": "module",

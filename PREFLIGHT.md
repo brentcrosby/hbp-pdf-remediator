@@ -2,7 +2,7 @@
 
 Version 0.5.0 · December 23, 2026
 
-[Open HBP Remediator](https://brentcrosby.github.io/hbp-pdf-remediator/). Process a public test report, select its **Results** and open **Local check details**. Filter by issues, cautions, manual checks, untested items or all checks. The comparison counts affected checks once each. Detail rows show occurrence counts and a bounded set of examples. The initial comparison includes the input's existing defects. The detail list describes the export. Download **Report (.json)** to see both lists and changes by check ID.
+[Open PDF Remediator](https://brentcrosby.github.io/hbp-pdf-remediator/). Process a public test report, select its **Results** and open **Local check details**. Filter by issues, cautions, manual checks, untested items or all checks. The comparison counts affected checks once each. Detail rows show occurrence counts and a bounded set of examples. The initial comparison includes the input's existing defects. The detail list describes the export. Download **Report (.json)** to see both lists and changes by check ID.
 
 The app reads the input and saved PDF independently of the planned edits. The checker and writer share the underlying PDF readers, so common parsing errors are possible. There is no PAC binary, service, proprietary code or certification in this app. A comparison is only available when both scans complete. Each export starts without inherited PDF/UA claims. After local validation, eligible Repair and Full downloads receive a new PDF/UA-1 identifier automatically. If withheld, a metadata issue can remain even when the structure improves. See the [eligibility rules](ARCHITECTURE.md#automatic-pdfua-1-identification). Stripped copies deliberately trigger tagging issues.
 
@@ -26,12 +26,12 @@ The independent tests group related conditions, add HBP-specific checks and incl
 
 - **Matterhorn** numbers reference the PDF Association's [Matterhorn Protocol 1.1](https://pdfa.org/wp-content/uploads/2021/04/Matterhorn-Protocol-1-1.pdf), available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Descriptions are paraphrased and some tests cover only part of a condition. Version 1.1 postdates PAC 3. It gives a traceable reference for comparing results, without establishing version parity.
 - **PAC 3 example** denotes an observation in published examples. See also the historical [figure placement warning](https://accessible-pdf.info/en/tutorials/word/image-as-block-element/) and [table nesting example](https://accessible-pdf.info/en/tutorials/word/tagged-table-lines/). Current [publisher guidance for orphan headers](https://support.axes4.com/hc/en-us/articles/7371462228370-Table-header-cell-has-no-associated-subcells) helps interpret this behavior.
-- **HBP** marks project requirements and diagnostics such as a single H1, table summaries and amount checks. The headers-only path and compatibility checks are local review heuristics. Other entries identify general integrity tests or scope limits.
+- **Project** marks project requirements and diagnostics such as a single H1, table summaries and amount checks. The headers-only path and compatibility checks are local review heuristics. Other entries identify general integrity tests or scope limits.
 - The publisher's [version history](https://pac.pdf-accessibility.org/en/download) distinguishes PAC 3 from later WCAG, quality and AI checks. The [FAQ](https://pac.pdf-accessibility.org/en/resources/faq) describes the lack of a batch CLI.
 
 ## How to interpret a result
 
-**Issue** means this implementation detected a condition. A basis of **HBP** identifies a project-specific check. **Caution** means investigate before changing the PDF. **No issue detected** applies only to the stated test. **Not applicable** means the relevant target was absent or the template did not apply. **Untested** indicates a coverage gap. **Manual** requires human verification. A run with no issues cannot establish compliance. Ambiguous cases can be missed, and a local issue can be a false positive.
+**Issue** means this implementation detected a condition. A basis of **Project** identifies a project-specific check. **Caution** means investigate before changing the PDF. **No issue detected** applies only to the stated test. **Not applicable** means the relevant target was absent or the template did not apply. **Untested** indicates a coverage gap. **Manual** requires human verification. A run with no issues cannot establish compliance. Ambiguous cases can be missed, and a local issue can be a false positive.
 
 | Area | Implementation and boundary |
 | --- | --- |

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 gh auth status --hostname github.com
 owner="$(gh api user --jq .login)"
-repo="$owner/hbp-pdf-remediator"
+repo="$owner/pdf-remediator"
 if gh repo view "$repo" >/dev/null 2>&1; then
     echo "Repository $repo already exists. No changes made." >&2
     exit 1
@@ -30,8 +30,8 @@ fi
 git init -q -b main
 git add .
 git -c user.name="$owner" -c user.email="$owner@users.noreply.github.com" \
-    commit -qm "Build local HBP PDF remediator and publish static browser app"
+    commit -qm "Build local PDF remediator and publish static browser app"
 gh repo create "$repo" --public --source=. --remote=origin --push \
-    --description "Experimental local browser tool for HBP report accessibility. No government affiliation."
+    --description "Experimental local browser tool for PDF accessibility. No government affiliation."
 gh api --method POST "repos/$repo/pages" -f 'source[branch]=main' -f 'source[path]=/docs' --jq .html_url
 printf 'Repository https://github.com/%s\n' "$repo"

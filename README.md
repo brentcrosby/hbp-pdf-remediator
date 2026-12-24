@@ -1,10 +1,10 @@
-# HBP PDF Accessibility Remediator
+# PDF Remediator
 
-An independent, experimental desktop browser tool for three Highway Bridge Program report layouts. No government affiliation or endorsement. Use public test documents and verify every result before relying on it.
+An independent, experimental desktop browser tool for three financial report layouts. No government affiliation or endorsement. Use public test documents and verify every result before relying on it.
 
 ## Try it
 
-[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). Version 0.6 compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
+[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). The app compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
 
 For a folder of **Lump Sum Backup**, **Lump Sum Item** and **Line Item** reports, choose **Choose folder** or drop the folder onto Documents. Subfolders are included. Check the file list before processing. Select **Auto** to repair tagged files and fully tag untagged files in the same run. Choose **Process PDFs**, then **Download ZIP**. ZIPs contain only PDFs by default. Enable **Include JSON reports in ZIP** before downloading to add matching reports. Individual reports remain available. Check for skipped files or errors before treating a batch as complete.
 
@@ -80,7 +80,7 @@ npm run build
 python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 ~~~
 
-Open [the local build](http://127.0.0.1:4173/). To package a self-contained desktop HTML file, run **npm run offline**. Open the resulting **HBP-Remediator.html** in the parent directory directly in your browser. No server, account, API key or internet access is needed for that copy. The offline packager is tied to the pinned Vite and PDF.js output and stops on unexpected asset changes.
+Open [the local build](http://127.0.0.1:4173/). To package a self-contained desktop HTML file, run **npm run offline**. Open the resulting **PDF-Remediator.html** in the parent directory directly in your browser. No server, account, API key or internet access is needed for that copy. The offline packager is tied to the pinned Vite and PDF.js output and stops on unexpected asset changes.
 
 ## GitHub Pages
 

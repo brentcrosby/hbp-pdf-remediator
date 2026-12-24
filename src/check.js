@@ -211,7 +211,7 @@ export async function scan(input) {
     settings,
     'outline',
     'Long reports have bookmarks',
-    'HBP',
+    'Project',
     !!get(get(cat, 'Outlines'), 'First'),
     'Review document navigation.',
     pages.length > 20,
@@ -251,7 +251,7 @@ export async function scan(input) {
     settings,
     'outline-volume',
     'Bookmark volume',
-    'HBP',
+    'Project',
     outCount <= pages.length * 10,
     'The outline reports ' + outCount + ' entries for ' + pages.length + ' pages. Review usefulness.',
     !!out,
@@ -263,7 +263,7 @@ export async function scan(input) {
     lang,
     'document-lang',
     'Default document language',
-    'HBP',
+    'Project',
     !!dl,
     'Set the document language. Local overrides may supply language for some content.',
   )
@@ -546,7 +546,7 @@ export async function scan(input) {
     tree,
     'empty',
     'Empty leaf tags outside table cells',
-    'HBP',
+    'Project',
     tagged,
     'Empty TD and TH cells are excluded.',
     'review',
@@ -799,7 +799,7 @@ export async function scan(input) {
     rule(
       content,
       'template',
-      'HBP-specific analysis unavailable',
+      'Template analysis unavailable',
       'Scope',
       'untested',
       'The cover could not be recognized. Use general findings only.',
@@ -829,8 +829,8 @@ export async function scan(input) {
   const noteNum = rule(
     elem,
     'numbered-list',
-    'Numbered HBP notes declare ListNumbering',
-    'HBP',
+    'Numbered report notes declare ListNumbering',
+    'Project',
     known && nodes.some((n) => n.role === 'L'),
     'Confirm that the notes are numbered and labels match the source.',
     'review',
@@ -846,7 +846,7 @@ export async function scan(input) {
     elem,
     'head-meaning',
     'Headings have text or a text alternative',
-    'HBP',
+    'Project',
     known && heading.length > 0,
     'Check empty headings manually.',
     'review',
@@ -855,12 +855,12 @@ export async function scan(input) {
     if (!h.items.some((t) => t.text.trim()) && !str(get(h.d, 'ActualText')) && !str(get(h.d, 'Alt')))
       titleText(loc(h))
   const h1n = heading.find((n) => n.role === 'H1')
-  test(elem, 'single-h1', 'Exactly one H1', 'HBP', h1 === 1, 'Found ' + h1 + ' H1 tags.', known)
+  test(elem, 'single-h1', 'Exactly one H1', 'Project', h1 === 1, 'Found ' + h1 + ' H1 tags.', known)
   test(
     elem,
     'h1-text',
     'Cover title belongs to the H1',
-    'HBP',
+    'Project',
     h1n?.items.some((t) => t.page === 0) &&
       /highway\s*bridge\s*program/i.test(h1n.items.map((x) => x.text).join(' ')),
     'Check the main title and page number.',
@@ -891,7 +891,7 @@ export async function scan(input) {
     content,
     'amounts',
     'Amounts with thousands separators and zeroes belong to TD cells',
-    'HBP',
+    'Project',
     known && !partial ? true : partial ? 'untested' : false,
     'Candidate financial text outside TD needs inspection. No values are changed.',
     'review',
@@ -929,7 +929,7 @@ export async function scan(input) {
     elem,
     'link-text',
     'Link text belongs to its annotation',
-    'HBP',
+    'Project',
     applies && known,
     'Compares the tag’s text position with the link rectangle.',
     'review',
@@ -938,7 +938,7 @@ export async function scan(input) {
     content,
     'url-text',
     'URL-shaped link text matches the target',
-    'HBP',
+    'Project',
     applies && known,
     'Spaces in the extracted URL are ignored. No link is opened.',
     'review',
@@ -1071,7 +1071,7 @@ export async function scan(input) {
   rule(
     syntax,
     'boundary',
-    'Other features outside the HBP test set',
+    'Other features outside the supported test set',
     'Scope',
     'untested',
     'Includes multimedia, scripts, full font validation, forms, alternate language accuracy and complex PDF features. No PAC verdict is produced.',
@@ -1080,7 +1080,7 @@ export async function scan(input) {
   return {
     version: '0.9.0',
     pac3Executed: false,
-    tool: 'HBP independent preflight',
+    tool: 'PDF Remediator preflight',
     format,
     pages: pages.length,
     tags: nodes.length,
