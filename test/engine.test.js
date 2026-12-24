@@ -486,3 +486,31 @@ test('custom title replaces Info and XMP, including attributes, and actual table
   const stripped = await processPDF(first.bytes,{mode:'strip',customTitle:'Ignored'})
   assert.equal((await load(stripped.bytes)).getTitle(),title)
 })
+
+test('printed arithmetic is advisory while glyph and fiscal errors still block identification', async () => {
+  const input = await fixture('line', {totalOffset: -250})
+  const {report, bytes} = await full(input)
+  assert.deepEqual(readText(await load(bytes)), readText(await load(input)))
+  const checks = report.preflight.checks
+  const totals = checks.find(c => c.id === 'totals')
+  assert.equal(totals.status, 'review')
+  assert.ok(totals.examples.some(x => x.endsWith('difference -250')))
+  // Synthetic Helvetica is unembedded. Isolate the policy on a copy of
+  // the scan only. No identifier is written to the fixture.
+  assert.equal(report.pdfUa1.identified, false)
+  assert.ok(!report.pdfUa1.blockingChecks.includes('totals'))
+  for (const c of checks) if (['embedding','notdef-winansi'].includes(c.id)) c.status = 'clear'
+  assert.equal(uaDecision(report), null)
+  report.options.totalsPolicy = 'block'
+  assert.deepEqual(uaDecision(report).blockingChecks, ['totals'])
+  report.options.totalsPolicy = 'review'
+  totals.count = 150
+  assert.equal(uaDecision(report), null)
+  for (const [id, status] of [['notdef-winansi','issue'], ['fiscal-alignment','review'], ['totals','issue']]) {
+    const copy = structuredClone(report)
+    copy.preflight.checks.find(c => c.id === id).status = status
+    assert.ok(uaDecision(copy).blockingChecks.includes(id))
+  }
+  report.preflight.stats.unmatchedAmountRuns = 1
+  assert.equal(uaDecision(report).status, 'withheld')
+})

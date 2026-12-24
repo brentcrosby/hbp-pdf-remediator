@@ -5,7 +5,7 @@ import { PDFArray } from 'pdf-lib'
 // Derive a rectangular occupancy map independently from the serialized table.
 // Resolve local explicit IDs first. Never allow a header in another table to
 // "repair" an invalid Headers entry or fall back to scope for a broken entry.
-export function tables({ nodes, rows: tables, stats, ctx, attribute, rule, known, elem, loc, str, partial }) {
+export function tables({ nodes, rows: tables, amountCandidates, stats, ctx, attribute, rule, known, elem, loc, str, partial }) {
   const group = ['THead', 'TBody', 'TFoot'],
     cell = ['TH', 'TD']
   const shape = rule(
@@ -82,8 +82,8 @@ export function tables({ nodes, rows: tables, stats, ctx, attribute, rule, known
   let histories = 0
   const total = project(
     'totals',
-    'Printed row totals agree with components',
-    'Whole-dollar summary rows with a Total column only. Review rounding and OCR. Source amounts are unchanged.',
+    'Printed row totals compared with components',
+    'Data review only. Compare differences with the source, including rounding and OCR. Printed values are preserved. This caution only blocks identification when the optional totals setting is on.',
   )
   const tt = rule(elem, 'tables', 'At least one data table exists', 'HBP', known)
   if (!apply) tt('No tagged tables found.')
@@ -278,6 +278,11 @@ export function tables({ nodes, rows: tables, stats, ctx, attribute, rule, known
           } else {
             if (!sources.length || row[0].nc !== width - 2 || !row.at(-2).isTH)
               history(row[0].where + ' · verify note span and total pair')
+            // Narrative amounts in a spanning history note have no fiscal
+            // column. Its project, phase and source references still must match.
+            if (sources.length && row[0].nc === width - 2 && row.at(-2).isTH &&
+                /[a-z]{2}/i.test(row[0].text))
+              for (const run of row[0].n.items) amountCandidates.delete(run)
             expect(row[0], [...group, ...sources])
             expect(row.at(-2), group)
             expect(row.at(-1), [...group, row.at(-2), first.at(-1)])
@@ -308,6 +313,7 @@ export function tables({ nodes, rows: tables, stats, ctx, attribute, rule, known
           continue
         }
         stats.fiscalPositions++
+        for (const run of runs) amountCandidates.delete(run)
         const x = (first.x + last.x + last.width) / 2
         const gap = Math.abs(centers.get(e.c) - x)
         if (gap > 40 || Array.from(centers.values()).some(v => Math.abs(v - x) + 4 < gap))
@@ -340,6 +346,11 @@ export function tables({ nodes, rows: tables, stats, ctx, attribute, rule, known
       }
     }
   }
+  // Count the exact original runs, including split OCR amounts. Aggregate
+  // cell counts could mask a misplaced run or count one printed amount twice.
+  stats.unmatchedAmountRuns = amountCandidates.size
+  if (known && !partial) for (const run of amountCandidates)
+    aligned('Page ' + (run.page + 1) + ' · y ' + Math.round(run.y) + ' pt · verify amount and fiscal column')
   if (!stats.explicitHeaderLinks)
     for (const h of [explicit, cycle]) if (h.record.status === 'clear') h.record.status = 'na'
   if (!histories && history.record.status === 'clear') history.record.status = partial ? 'untested' : 'na'

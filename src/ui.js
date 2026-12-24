@@ -48,6 +48,9 @@ const mode = () => document.querySelector('[name="mode"]:checked').value
 const routeMode = (entry, choice) => choice === 'auto' ? (entry.info.tagged ? 'repair' : 'full') : choice
 let preferredTemplate = 'auto'
 byId('template').onchange = event => { preferredTemplate = event.target.value }
+const strictTotals = byId('strict-totals')
+const zipReports = byId('zip-reports')
+strictTotals.checked = zipReports.checked = false
 const preferences = Object.fromEntries(Object.keys(options).map(k => [k, true]))
 const getOptions = () => Object.fromEntries(Object.keys(options).map(k => [k, byId(k).checked]))
 const formatNumber = n => Number.isFinite(n) ? n.toLocaleString('en-US') : '—'
@@ -285,6 +288,7 @@ function refresh() {
     if (entry.output) {
       const { mode, preflight, pdfUa1 } = entry.output.report
       const issues = preflight?.checks?.filter(c => c.status === 'issue').length
+      const onlyIdentifier = issues === 1 && preflight.checks.some(c => c.id === 'ua-id' && c.status === 'issue')
       const brief = issues == null ? 'Preflight incomplete' : mode === 'strip' ?
         'Untagged baseline' : formatNumber(issues) + ' local issue' + (issues === 1 ? '' : 's')
       const detail = mode === 'strip' ? brief :
@@ -325,10 +329,13 @@ function refresh() {
   byId('option-note').hidden = !notes.length || mode() === 'strip'
   const enabled = Object.values(getOptions()).filter(Boolean).length
   const uaHint = byId('ua-hint')
-  uaHint.hidden = mode() === 'strip'
+  byId('totals-option').hidden = uaHint.hidden = mode() === 'strip'
   uaHint.textContent = enabled === Object.keys(options).length ?
     'PDF/UA-1 identification is automatic for eligible files. Verify each result before use.' :
     'PDF/UA-1 identification is off while any remediation option is disabled.'
+  if (queue.some(e => e.inBatch && e.output?.report.mode !== 'strip' &&
+      (e.output?.report.options.totalsPolicy === 'block') !== strictTotals.checked))
+    uaHint.textContent += ' Process again to apply the changed totals setting.'
   byId('option-count').textContent = enabled + ' of ' + Object.keys(options).length + ' on'
   byId('eligibility').hidden = !count || count === eligible || reading || busy
   byId('eligibility').textContent = eligible ? (count - eligible) + ' incompatible or unreadable file(s) will be skipped.' :
@@ -384,7 +391,7 @@ async function importFiles(files, folders = []) {
     refresh()
     return
   }
-  const entries = accepted.map(file => ({ file }))
+  const entries = accepted.map(file => ({ file, removals: [] }))
   for (const entry of entries) queue.push(entry)
   entries.forEach(addRow)
   selectFile(entries[0])
@@ -610,9 +617,9 @@ byId('batch').onclick = () => {
       const prefix = keys.some(k => seen.has(k)) ? 'copy-' + (i + 1) + '/' : ''
       keys.forEach(k => seen.add(k))
       files[prefix + base] = entry.output.bytes
-      files[prefix + reportName(base)] = reportData(entry)
+      if (zipReports.checked) files[prefix + reportName(base)] = reportData(entry)
     })
-    download(zipSync(files, { level: 0 }), 'hbp-outputs-and-reports.zip', 'application/zip')
+    download(zipSync(files, { level: 0 }), zipReports.checked ? 'hbp-outputs-and-reports.zip' : 'hbp-outputs.zip', 'application/zip')
   } catch (error) {
     notice('Could not create the ZIP. Download files individually. ' + message(error))
   }
@@ -753,7 +760,7 @@ function pacReview(report) {
     label.append(field)
     controls.append(label)
   }
-  const hint = el('p', 'User-entered observations are included in the next JSON or ZIP download. Save it before reprocessing, removing this file or closing the tab.')
+  const hint = el('p', 'User-entered observations are saved in JSON reports. Enable “Include JSON reports in ZIP” to include them in the ZIP. Save it before reprocessing, removing this file or closing the tab.')
   hint.id = 'pac-hint'
   const feedback = el('p', '', 'pac-feedback')
   feedback.setAttribute('role', 'status')
@@ -830,6 +837,16 @@ function showResults(entry) {
     status === 'withheld' ? 'PDF/UA-1 identifier withheld' :
       status === 'stripped' ? 'Untagged test copy' : 'PDF/UA-1 identification off'
   ua.append(el('strong', summary), el('p', reason))
+  const totals = report.preflight?.checks.find(c => c.id === 'totals' && c.status === 'review')
+  if (totals) {
+    const review = expandable('totals-review', 'Review printed totals (' + totals.count + ')')
+    review.append(el('p', totals.note))
+    const list = el('ul')
+    for (const example of totals.examples) list.append(el('li', example))
+    review.append(list)
+    if (totals.count > totals.examples.length) review.append(el('p', 'Selected differences shown.'))
+    ua.append(review)
+  }
   results.append(ua, actions, preflightView(report), pacReview(report), el('h4', 'Changes to this copy'))
   const stats = el('dl')
   const labels = report.mode === 'strip' ? { existingTags: 'Existing tags', outputTags: 'Output tags' } : {
@@ -868,7 +885,7 @@ byId('process').onclick = async () => {
   const choice = mode()
   const targets = queue.filter(entry => !incompatible(entry, choice))
   if (!targets.length) return
-  const settings = { template: byId('template').value, ...getOptions() }
+  const settings = { totalsPolicy: strictTotals.checked ? 'block' : 'review', template: byId('template').value, ...getOptions() }
   busy = true
   notice()
   // Keep individual previous downloads for skipped files, but never mix them
@@ -877,7 +894,6 @@ byId('process').onclick = async () => {
   for (const entry of targets) {
     entry.error = ''
     entry.output = null
-    entry.removals = []
   }
   if (targets.includes(selected)) setTab('preview')
   refresh()
@@ -893,7 +909,10 @@ byId('process').onclick = async () => {
     update(0, 'Opening…')
     try {
       const mode = routeMode(entry, choice)
-      entry.output = await processPDF(await readFile(entry.file), { ...settings, mode, ...titleSettings(entry) }, update)
+      const removeGlyphs = mode !== 'strip' && settings.tables ? entry.removals : []
+      entry.output = await processPDF(await readFile(entry.file), {
+        ...settings, mode, ...titleSettings(entry), removeGlyphs
+      }, update)
       entry.inBatch = true
     } catch (error) {
       entry.error = message(error)
@@ -956,7 +975,7 @@ async function reviewGlyphs(entries) {
           const safe = g.editable && g.x >= 0 && g.y >= 0 && g.x+g.width <= 792 && g.y <= 612
           remove.disabled = !safe
           help.textContent = safe ?
-            'The outlined code may appear blank. Delete only if it is stray. This reruns the checks and replaces the current export and its review notes. Your original stays unchanged.' :
+            'The outlined code may appear blank. Delete only if it is stray. This reruns the checks and replaces the current export and its review notes. This edit carries over to repeat runs with table reconstruction until you remove the file. Your original stays unchanged.' :
             'This character may carry meaningful text or be part of an OCR layer. Check it in Acrobat. Automatic deletion is unavailable.'
         } catch {
           help.textContent = 'Preview unavailable. The glyph will be kept.'

@@ -42,6 +42,16 @@ python test/validate.py "$D/original.pdf" "$D/published-repair.pdf" repair --pdf
 
 Skip the B command until Adobe input exists. Also compare B against A to identify any changes introduced by Acrobat. Inspect **both** `regressionPass` and `veraPDF.failures`. Exit status reflects project checks. A passing regression suite can coexist with unresolved PDF/UA issues. Use `--expect-ua yes` for an identified output and `--expect-ua no` for a withheld or stripped one. With `--expect-ua yes --vera`, a machine validation failure also fails the regression run. The default auto setting verifies any identifier it finds. Strip always forbids identification.
 
+## Version 0.9 glyph review and totals
+
+Confirm both optional switches start off. Download a ZIP and check for PDFs only, then enable JSON reports and download again. Enable the stricter totals setting, process the AMBAG Backup sample and confirm its differences block the ID. Disable it and reprocess to verify the ID returns.
+
+Run `npm test` for a synthetic Line Item row with a $250 difference. Verify the source text and positions survive, the caution remains, and glyph errors and fiscal mismatches still block identification. The policy test also covers more findings than the 100 displayed examples.
+
+The optional browser test with both public originals keeps the missing glyph, reopens review, deletes it and reprocesses after a title change. Check for one deletion, one PDF/UA identifier and no local issues on both Line Item downloads. Remove the file and import the original again to reset the decision.
+
+The March AMBAG Line Item Repair copy after deletion and two other public Line Item Full exports (SACOG and Non-MPO) passed the veraPDF UA-1 profile. The latter two include dollar amounts inside narrative history notes. Neither PAC 3 nor Acrobat was run.
+
 ## Version 0.8 mixed batch titles
 
 Load all three report types in Auto. Set Monterey and 20261102 on one file. Choose Apply city and date to all. Verify that each final title retains its own report type. Process and download the ZIP with both filename options off. Enable Use PDF titles as filenames and download again. Compare original and title-based names, matching JSON files, title metadata and summaries. Check that a per-file edit after applying the shared fields affects only that file and blocks stale downloads until reprocessing.

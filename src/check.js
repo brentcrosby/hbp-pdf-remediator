@@ -886,6 +886,7 @@ export async function scan(input) {
     return nodes.some(n => n.role === 'TH' && n.items.map(r => r.text.trim()).join('') === years[col] &&
       Math.abs(n.items[0].x - chars[start+col*5].r.x) < 6)
   }
+  const amountCandidates = new Set()
   const money = rule(
     content,
     'amounts',
@@ -899,6 +900,7 @@ export async function scan(input) {
     if (t?.page > 0 && /^[-+−]?\$?(?:\d{1,3}(,\d{3})+(\.\d+)?|0)$/.test(t.text.trim())) {
       if (fiscalGlyph(t)) continue
       stats.amountRuns++
+      amountCandidates.add(t)
       const node = byMC.get(key(t.page, t.old))
       if (!parentOf(node, 'TD'))
         money(pageNo(t.page) + ' · y ' + Math.round(t.y) + ' pt · ' + (node?.role || 'no tag association'))
@@ -1036,7 +1038,7 @@ export async function scan(input) {
   if (!stats.annotations) for (const hit of [tab, annotDesc, extra]) hit.record.status = 'na'
   if (!forms.length)
     for (const k of parents.keys()) if (!parentKeys.has(k)) numHit('Unused parent index ' + k)
-  tables({ nodes, rows, stats, ctx, attribute, rule, known, elem, loc, str, partial })
+  tables({ nodes, rows, amountCandidates, stats, ctx, attribute, rule, known, elem, loc, str, partial })
   const manual = (g, id, label, basis, note) => rule(g, id, label, basis, 'manual', note)
   manual(
     tree,
@@ -1076,7 +1078,7 @@ export async function scan(input) {
   )
   checks.sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group))
   return {
-    version: '0.8.0',
+    version: '0.9.0',
     pac3Executed: false,
     tool: 'HBP independent preflight',
     format,

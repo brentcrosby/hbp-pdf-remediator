@@ -93,10 +93,11 @@ const manualCautions = new Set(['outline-volume', 'via-header'])
 // Only a small set of diagnostic cautions is compatible with identification.
 // Indirect header paths must reach data, amounts must remain verbatim and URL
 // discrepancies must be OCR-only with an independent accessible label.
-function allowedCaution(c, stats) {
+function allowedCaution(c, stats, options) {
+  // Printed arithmetic is a data review, independent of sample size and
+  // magnitude. Text, position, headers and fiscal alignment are checked separately.
+  if (c.id === 'totals') return options.totalsPolicy !== 'block'
   if (manualCautions.has(c.id)) return true
-  if (c.id === 'totals') return c.count === c.examples.length &&
-    c.examples.every(s => /difference [+-]1$/.test(s))
   return c.id === 'url-text' && stats.labelledOcrUrlDifferences === c.count
 }
 
@@ -114,11 +115,14 @@ export function uaDecision(report) {
     if (c.id === 'ua-id') return false
     if (c.status === 'untested') return !external.has(c.id) &&
       !(c.id === 'notdef-winansi' && stats.textShows > 0)
-    if (c.status === 'review') return !allowedCaution(c, stats)
+    if (c.status === 'review') return !allowedCaution(c, stats, options)
     return !['clear', 'na', 'manual'].includes(c.status)
   }).sort((a, b) => Number(b.status === 'issue') - Number(a.status === 'issue'))
   if (blocked.length) {
     const first = blocked[0], example = first.examples[0]
+    if (first.id === 'totals') return withhold(
+      'The optional totals check is on. Review the printed differences, or turn off “Withhold PDF/UA ID if totals differ” and process again.',
+      blocked.map(c => c.id))
     const message = first.id === 'notdef-winansi' ? 'A required font glyph is missing' : first.label + ' needs review'
     return withhold(message + (example ? ' (' + example + ').' : '.'), blocked.map(c => c.id))
   }
@@ -133,7 +137,7 @@ export function uaDecision(report) {
   if (missing.length || status.get('ua-id') !== 'issue' || scan.h1 !== 1 ||
     !scan.tables || scan.tables !== report.tables || scan.tags !== report.outputTags ||
     scan.links !== report.links || scan.pages !== report.pages || scan.format !== report.format ||
-    !stats.fiscalPositions || stats.fiscalPositions < stats.amountRuns)
+    !stats.fiscalPositions || stats.unmatchedAmountRuns !== 0)
     return withhold('The complete HBP layout and content checks could not be confirmed.', missing)
   return null
 }

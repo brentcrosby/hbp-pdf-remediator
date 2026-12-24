@@ -139,6 +139,7 @@ def check(page, inputs, synthetic, axe):
                 page.locator('.file-control', has_text=kind).click()
                 expect(page.locator('#pdf-title')).to_have_value('Monterey ' + kind + ' 20261102')
                 page.locator('#reset-title').click()
+            page.locator('#strict-totals').check()
             custom = 'Area 7 & North – Test'
             page.locator('.file-control', has_text='Lump Sum Item').click()
             page.locator('#pdf-title').fill(custom)
@@ -173,8 +174,11 @@ def check(page, inputs, synthetic, axe):
                     assert report['tables'] == 1 and report['h1'] == 1
                     assert report['options']['customTitle'] == {'item':custom,'line':'Monterey Bay Line Item 20261102','lump':''}[report['format']]
                     assert report['options']['summaryTitle'] == (custom if report['format']=='item' else '')
+                    assert report['options']['totalsPolicy'] == 'block'
                     routes[report['format']] = report['mode']
                 assert routes == {'lump': 'full', 'line': 'repair', 'item': 'full'}
+            page.locator('#strict-totals').uncheck()
+            expect(page.locator('#ua-hint')).to_contain_text('Process again')
             page.locator('#title-name').check()
             with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
                 assert set(n for n in archive.namelist() if n.endswith('.pdf')) == {
@@ -218,6 +222,11 @@ def check(page, inputs, synthetic, axe):
             expect(page.locator('#delete-glyph')).to_be_enabled(timeout=30000)
             page.locator('#keep-glyph').click()
         scan(mode)
+        page.locator('#zip-reports').uncheck()
+        with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
+            assert len(archive.namelist()) == 2
+            assert all(n.endswith('.pdf') for n in archive.namelist())
+        page.locator('#zip-reports').check()
         pdfs = []
         with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
             files = sorted(n for n in archive.namelist() if n.endswith('.pdf'))
@@ -287,6 +296,8 @@ def check(page, inputs, synthetic, axe):
         print('Verified both reports in', 'limited repair' if limited else mode)
         return pdfs
 
+    expect(page.locator('#strict-totals')).not_to_be_checked()
+    expect(page.locator('#zip-reports')).not_to_be_checked()
     scan('initial')
     page.locator('[data-open="guide"]').click()
     scan('testing guide')
@@ -366,6 +377,21 @@ def check(page, inputs, synthetic, axe):
     expect(page.locator('#option-count')).to_contain_text('9 of 9 on')
     page.locator('#options summary').click()
     run('repair')
+    if not synthetic:
+        page.locator('#results button:has-text("Review glyphs")').click()
+        page.locator('#delete-glyph').click(timeout=30000)
+        expect(page.locator('#glyph')).to_be_hidden(timeout=120000)
+        for repeat in (False, True):
+            if repeat:
+                page.locator('#pdf-title').fill('Line Item revised')
+                page.locator('#process').click()
+                expect(page.locator('#status')).to_contain_text('2 of 2 outputs ready', timeout=120000)
+            expect(page.locator('#ua-result')).to_have_attribute('data-status', 'included')
+            expect(page.locator('#glyph')).to_be_hidden()
+            revised = json.loads(download('#results button:has-text("Report (.json)")'))
+            assert revised['format'] == 'line' and len(revised['deletedGlyphs']) == 1
+            assert not any(c['status'] == 'issue' for c in revised['preflight']['checks'])
+            assert download('#results .primary').count(b'<pdfuaid:part>1</pdfuaid:part>') == 1
     load(run('strip'))
     expect(page.locator('.info').first).to_contain_text('Untagged')
     run('full')

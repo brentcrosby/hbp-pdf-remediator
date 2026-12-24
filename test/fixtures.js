@@ -1,7 +1,7 @@
 // Generated on demand. No report bytes, agencies or project data are bundled.
 import { PDFDocument, PDFName, PDFString, StandardFonts, moveTo, lineTo, stroke, setLineWidth } from 'pdf-lib'
 
-export async function fixture(format = 'lump') {
+export async function fixture(format = 'lump', { totalOffset = 0 } = {}) {
   if (!['lump', 'line', 'item'].includes(format)) throw new TypeError('Choose lump, item or line.')
   const lump = format === 'lump'
   const doc = await PDFDocument.create()
@@ -83,7 +83,7 @@ export async function fixture(format = 'lump') {
   const data = [
     ['PE', 1200, -125, null, 125, null, null, null, null, 1200],
     ['R/W', null, 0, null, 400, null, null, null, null, 400],
-    ['CON', null, null, null, null, null, null, null, 8800, 8800]
+    ['CON', null, null, null, null, null, null, null, 8800, 8800 + totalOffset]
   ]
   const sums = labels.map((_, c) => {
     const entries = data.map(row => row[c + 1]).filter(v => v != null)

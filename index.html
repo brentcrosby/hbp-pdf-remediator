@@ -201,6 +201,7 @@
             <summary>Remediation options <span id="option-count"></span><svg class="icon"><use href="#down"/></svg></summary>
             <div id="switches"></div>
           </details>
+          <label class="option" id="totals-option">Withhold PDF/UA ID if totals differ<input id="strict-totals" type="checkbox" autocomplete="off"></label>
           <p id="ua-hint"></p>
           <p id="option-note" role="status" hidden></p>
           <p id="strip-message" hidden>Strip mode removes accessibility structure and previous PDF/UA identification. Use the output only as a test baseline.</p>
@@ -208,6 +209,7 @@
         <div class="run">
           <label class="option" for="title-name">Use PDF titles as filenames<input id="title-name" type="checkbox" autocomplete="off"></label>
           <label class="option" for="rename">Rename output PDFs by mode<input id="rename" type="checkbox" autocomplete="off"></label>
+          <label class="option">Include JSON reports in ZIP<input id="zip-reports" type="checkbox" autocomplete="off"></label>
           <p id="name-note">Original names are kept. Save copies in a separate folder.</p>
           <p id="eligibility" hidden></p>
           <progress id="progress" max="1" aria-label="Batch progress" hidden></progress>
@@ -242,7 +244,7 @@
     <p>Choose files or a folder containing Lump Sum Backup, Lump Sum Item and Line Item reports. Subfolders are included. Your browser may call this an upload. All processing stays on this device.</p>
     <p>Select a file to review the suggested city, report type and filename date. Edit any part to rebuild the title or enter a custom final title. Reset suggestion restores the original suggestion. The report type field only changes title text. The app uses it for the title, description, keywords and, by default, every table summary. Clear the summary checkbox to retain table-specific descriptions. Leave the field blank to keep normal settings. The printed cover stays unchanged. Apply city and date to all rebuilds titles for the current batch using each report’s own type.</p>
     <p>Enable Use PDF titles as filenames to name each download after its title. Rename output PDFs by mode adds a mode suffix. Both are optional. Save to a new folder. Duplicate names in a ZIP use numbered folders. After processing you can review missing glyphs on the original page. Delete only confirmed stray characters. The app regenerates the copy and repeats the PDF/UA checks. Keeping a confirmed font error can prevent identification.</p>
-    <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes each successful PDF and its JSON report from the latest run.</p>
+    <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes successful PDFs only by default. Enable Include JSON reports in ZIP to add the reports. Printed totals are flagged for review. Enable Withhold PDF/UA ID if totals differ before processing to make differences block identification.</p>
     <p>In <strong>Repair existing tags</strong>, open Remediation options to turn <strong>Reconstruct tables</strong> on or off. Leave it on for funding tables. Full auto-tagging always builds the tables because the input has no tags. Strip tags creates an untagged copy and skips table repair.</p>
     <ol>
       <li><strong>Create a baseline.</strong> Open the original, choose Strip tags and download the copy. Verify the missing structure and record checker findings.</li>
@@ -250,7 +252,7 @@
       <li><strong>Test full tagging.</strong> Import the same untagged baseline and choose Full auto-tagging. Keep both outputs for comparison.</li>
       <li><strong>Inspect the export.</strong> In Results, expand Local check details to see issues, cautions and examples. Choose All checks to see the scope and remaining manual work.</li>
       <li><strong>Compare.</strong> Run Acrobat’s Accessibility Checker and PAC 3 on the exact downloaded PDF. Save the PAC summary and capture expanded warnings and errors in Results in Detail. Compare the locations and causes. The local checks and PAC 3 count different things.</li>
-      <li><strong>Keep the evidence.</strong> Enter your observations under Record PAC 3 results, including the version and time spent on manual fixes. Download the JSON or ZIP again before reprocessing or clearing files.</li>
+      <li><strong>Keep the evidence.</strong> Enter your observations under Record PAC 3 results, including the version and time spent on manual fixes. Download the JSON or a ZIP with reports enabled before reprocessing or clearing files.</li>
     </ol>
     <p>Inspect the tag tree, single H1, reading order, links, row and column headers, empty cells, fiscal years, negative amounts, totals, narrative notes and contrast. Check every page against the original.</p>
     <p>The change report is a record of local processing. This app does not certify PDF/UA compliance or run Acrobat or PAC 3. Repair and Full auto-tagging include PDF/UA-1 identification automatically after eligible exports pass local checks. This identifier is a conformance claim. Confirm the file with external checkers and human review before distribution. If the identifier was withheld, resolve the reported issues and recheck the corrected document.</p>
