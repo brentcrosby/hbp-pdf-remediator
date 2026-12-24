@@ -114,6 +114,13 @@
         </div>
         <div id="loaded" hidden>
           <ul id="queue" aria-label="Imported files"></ul>
+          <div id="title-editor">
+            <label for="pdf-title">PDF title <span id="title-file"></span></label>
+            <input type="text" id="pdf-title" placeholder="Leave blank for automatic settings" spellcheck="false" autocomplete="off" aria-describedby="title-help">
+            <p id="title-help"></p>
+            <label class="option" id="summary-choice" hidden>Use this title for all table summaries<input id="title-summaries" type="checkbox" checked></label>
+            <p id="title-change" role="status" hidden>Title settings changed. Process again to update the downloads.</p>
+          </div>
           <div id="tabs">
             <div class="group">
               <button class="plain tab" aria-pressed="true" aria-controls="viewer" id="preview-tab">Original preview</button>
@@ -220,6 +227,7 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <div class="dialog-title"><h2 id="guide-title">Testing guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
     <p>Choose files or a folder containing Lump Sum Backup, Lump Sum Item and Line Item reports. Subfolders are included. Your browser may call this an upload. All processing stays on this device.</p>
+    <p>Select each file and enter an optional PDF title. The app uses it for the title, description, keywords and, by default, every table summary. Clear the summary checkbox to retain table-specific descriptions. Leave the field blank to keep normal settings. The visible cover and filename stay unchanged.</p>
     <p>Names stay unchanged unless you enable Rename output PDFs by mode. Save to a new folder. Duplicate names in a ZIP use numbered folders. After processing you can review missing glyphs on the original page. Delete only confirmed stray characters. The app regenerates the copy and repeats the PDF/UA checks. Keeping a confirmed font error can prevent identification.</p>
     <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes each successful PDF and its JSON report from the latest run.</p>
     <p>In <strong>Repair existing tags</strong>, open Remediation options to turn <strong>Reconstruct tables</strong> on or off. Leave it on for funding tables. Full auto-tagging always builds the tables because the input has no tags. Strip tags creates an untagged copy and skips table repair.</p>

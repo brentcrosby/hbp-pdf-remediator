@@ -176,7 +176,40 @@ byId('copy-diagnostics').onclick = async () => {
   }
 }
 
+const titleInput = byId('pdf-title')
+const titleSummaries = byId('title-summaries')
+function titleSettings(entry) {
+  return { customTitle: entry.title?.trim() || '', summaryStyle: entry.summaryStyle || 'title' }
+}
+function titleChanged(entry) {
+  if (!entry.output || entry.output.report.mode === 'strip') return false
+  const opts = entry.output.report.options
+  const {customTitle, summaryStyle} = titleSettings(entry)
+  return opts.metadata && (customTitle !== opts.customTitle ||
+    (customTitle && opts.summaries && summaryStyle !== opts.summaryStyle))
+}
+function showTitleSettings() {
+  const active = preferences.metadata
+  byId('title-editor').hidden = !selected || mode() === 'strip'
+  titleInput.disabled = busy || !active
+  titleSummaries.disabled = busy
+  byId('title-file').textContent = selected?.file.name || ''
+  byId('summary-choice').hidden = !active || !preferences.summaries || !titleInput.value.trim()
+  byId('title-help').textContent = active ?
+    'Also sets the description and keywords for this file. The printed title stays unchanged.' :
+    'Enable Update metadata in Remediation options to set a title.'
+  byId('title-change').hidden = !selected || !titleChanged(selected)
+}
+titleInput.oninput = titleSummaries.onchange = () => {
+  if (!selected || busy) return
+  selected.title = titleInput.value
+  selected.summaryStyle = titleSummaries.checked ? 'title' : 'automatic'
+  refresh()
+  if (selected.output && !byId('results').hidden) setTab('results')
+}
+
 function refresh() {
+  showTitleSettings()
   refreshDiagnostics()
   const count = queue.length
   const choice = mode()
@@ -206,6 +239,8 @@ function refresh() {
         (pdfUa1.identified ? 'PDF/UA-1 ID included' : 'No PDF/UA-1 ID') + ' · ' + brief
       output = modes[mode] + ' · Output ready · ' + detail + (entry.output.glyphs?.length ? ' · Review glyphs' : '')
     }
+    if (titleChanged(entry)) output = 'Title settings changed · Process again'
+    else if (entry.title?.trim() && choice !== 'strip' && preferences.metadata && !output && !reason && choice !== 'auto') output = 'Custom PDF title set'
     const route = !reason && choice === 'auto' ? 'Auto → ' + modes[routeMode(entry, choice)] : ''
     entry.state.textContent = [entry.processing ? 'Processing…' : output || route, reason || entry.error].filter(Boolean).join(' · ')
     entry.state.classList.toggle('alert', Boolean(entry.error || (entry.info && reason)))
@@ -245,7 +280,7 @@ function refresh() {
   byId('eligibility').textContent = eligible ? (count - eligible) + ' incompatible or unreadable file(s) will be skipped.' :
     'No compatible files. Review the notes under each filename.'
   byId('batch').hidden = !queue.some(entry => entry.inBatch)
-  byId('batch').disabled = busy || reading
+  byId('batch').disabled = busy || reading || queue.some(entry => entry.inBatch && titleChanged(entry))
   byId('results-tab').disabled = !selected?.output && !selected?.error
 }
 
@@ -376,6 +411,8 @@ let loadingTask, preview, rendering
 let version = 0, pageNo = 1, zoomed = false
 function selectFile(entry) {
   selected = entry
+  titleInput.value = entry?.title || ''
+  titleSummaries.checked = entry?.summaryStyle !== 'automatic'
   version++
   rendering?.cancel()
   loadingTask?.destroy().catch(() => {})
@@ -716,8 +753,10 @@ function showResults(entry) {
   const json = el('button', 'Report (.json)', 'button')
   json.prepend(icon('download'))
   json.onclick = () => download(reportData(entry), reportName(pdfName(entry)), 'application/json')
+  pdf.disabled = json.disabled = Boolean(titleChanged(entry))
+  if (report.options.customTitle) results.append(el('p','PDF title · ' + report.options.customTitle, 'verification'))
   actions.append(pdf, json)
-  if (entry.output.glyphs?.length) {
+  if (entry.output.glyphs?.length && !titleChanged(entry)) {
     const review = el('button', 'Review glyphs (' + entry.output.glyphs.length + ')', 'button')
     review.onclick = () => { if (!busy && !reading) reviewGlyphs([entry]) }
     actions.append(review)
@@ -739,7 +778,7 @@ function showResults(entry) {
     retypedTags: 'Tags retyped', retainedMCIDs: 'MCIDs retained',
     headingChanges: 'Heading changes', h1: 'H1 count', artifacts: 'Artifacts created',
     tables: 'Tables reconstructed', emptyCells: 'Empty cells added', scopes: 'Header scopes set',
-    summaries: 'Summaries added', links: report.limited ? 'Link descriptions set' : 'Annotations linked'
+    summaries: 'Summaries updated', links: report.limited ? 'Link descriptions set' : 'Annotations linked'
   }
   if (report.mode === 'repair') {
     labels.existingTables = 'Original tables'
@@ -795,7 +834,7 @@ byId('process').onclick = async () => {
     update(0, 'Opening…')
     try {
       const mode = routeMode(entry, choice)
-      entry.output = await processPDF(await readFile(entry.file), { ...settings, mode }, update)
+      entry.output = await processPDF(await readFile(entry.file), { ...settings, mode, ...titleSettings(entry) }, update)
       entry.inBatch = true
     } catch (error) {
       entry.error = message(error)

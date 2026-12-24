@@ -1,6 +1,6 @@
 # How the engine works
 
-Version 0.5.0 · December 23, 2026
+Version 0.6.0 · December 23, 2026
 
 ## Design choices
 
@@ -49,6 +49,12 @@ When a matching cell is reused in a reconstructed grid, inherited private geomet
 ## Optional character deletion
 
 The worker records the page, token offset, byte offset, character code and bounds of each candidate. Review uses PDF.js to render a local clip from the original. The UI only enables deletion after rendering. The reader accepts visible horizontal Tj or TJ text with a null, replacement or noncharacter mapping. Ordinary decoded text and OCR are protected. Each confirmation invokes the original processing options with the approved occurrence keys on the original bytes. The writer keeps other string bytes and replaces the selected code with a TJ displacement, including character spacing. Reopening verifies the revised layout and remaining text. A stale key or failed export leaves the earlier copy available. Strip and limited Repair do not edit glyphs.
+
+## Per-document properties
+
+The optional title belongs to one queue entry. Repair and Full write the PDF Info Title, Subject and Keywords and the matching XMP dc:title, dc:description, dc:subject and pdf:Keywords. The two language alternatives use x-default. The keywords bag holds the complete title as one entry. Namespace-aware parsing locates the target properties, including RDF shorthand attributes. The writer preserves other XMP properties and escapes user text. Supplied values replace prior translations and keyword lists.
+
+With title-based summaries enabled the repair pass replaces each Table Summary, including existing summaries on a limited repair. Read-back checks both metadata stores and table attributes. A mismatch stops that export. Disabling title-based summaries keeps normal table logic. The original H1 and visible text remain independent of the title field.
 
 ## Automatic PDF/UA-1 identification
 

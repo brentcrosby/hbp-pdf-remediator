@@ -4,6 +4,7 @@ import {
   drop,
   inspectTree,
   metadata,
+  verifyTitle,
   load,
   preflight,
   detect,
@@ -14,7 +15,7 @@ import {
   value
 } from './document.js'
 import { layout } from './layout.js'
-import { writeStructure, preserveStructure } from './structure.js'
+import { writeStructure, preserveStructure, oldSummary } from './structure.js'
 import { scan } from './check.js'
 import { finishUa, verifyIdentification } from './ua.js'
 import { normalizeCID, verifyPreservedResources } from './features.js'
@@ -24,7 +25,7 @@ export { inspect } from './document.js'
 // original bytes and the serialized copy rather than trusting the repair plan.
 async function auditCopies(input, output, report, progress, recheck) {
   const started = performance.now()
-  report.version = '0.5.0'
+  report.version = '0.6.0'
   report.sha256 = null
   report.pac3Executed = false
   for (const [field, bytes, description, fraction] of [
@@ -127,6 +128,10 @@ async function verify(bytes, doc, report, parsed, options, preserved, identified
   const result = await load(bytes),
     tree = inspectTree(result),
     strip = report.mode === 'strip'
+  if (options.customTitle) verifyTitle(result,options.customTitle)
+  if (options.summaryTitle && tree.nodes.some(n => n.role === 'Table' &&
+      oldSummary(result.context,n.d) !== options.summaryTitle))
+    throw Error('A table summary did not match the requested title.')
   if (result.getPageCount() !== doc.getPageCount()) throw Error('Page count changed.')
   if (strip) {
     if (tree.root || get(result.catalog, 'MarkInfo') || tree.nodes.length)
@@ -206,6 +211,10 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
     options = { ...defaults, ...settings },
     mode = options.mode,
     strip = mode === 'strip'
+  const custom = strip || !options.metadata ? '' : (options.customTitle || '').trim()
+  if (/[\x00-\x1f\ufffe\uffff\ud800-\udfff]/u.test(custom)) throw Error('Use a single line of valid text for the PDF title.')
+  options.customTitle = custom
+  options.summaryTitle = options.summaries && options.summaryStyle !== 'automatic' ? custom : ''
   if (!['strip', 'repair', 'full'].includes(mode)) throw Error('Unknown processing mode.')
   onProgress(0.02, 'Inspecting the original PDF')
   const doc = await load(bytes),
@@ -298,7 +307,8 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
       report
     )
     if (options.tables && options.metadata) report.cidRegistriesReconciled = normalizeCID(doc)
-    metadata(doc, options.metadata ? title : null)
+    metadata(doc, options.metadata ? title : null, custom)
+    if (options.summaryTitle) report.manual.push('The document title was used for every table summary. Check whether readers need table-specific descriptions.')
     if (!report.limited && mode === 'repair') {
       report.amountRunsRecovered = runs
         .flat()

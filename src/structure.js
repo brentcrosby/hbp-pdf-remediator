@@ -15,7 +15,7 @@ const tagAttrs = (ctx, d) =>
     .map((r) => ctx.lookup(r))
     .filter((o) => o instanceof PDFDict)
 const tableAttrs = (ctx, d) => tagAttrs(ctx, d).find((o) => name(get(o, 'O')) === 'Table')
-const oldSummary = (ctx, d) => name(get(tableAttrs(ctx, d), 'Summary'))?.trim()
+export const oldSummary = (ctx, d) => name(get(tableAttrs(ctx, d), 'Summary'))?.trim()
 const empty = (o) => !o.kids.length
 const linkLabel = (uri, fallback) =>
   /local-assistance-contacts/i.test(uri)
@@ -170,7 +170,10 @@ function reconcile(doc, plan, tree, candidates, options, report) {
     if (n.scope && name(get(tableAttrs(ctx, n.d), 'Scope')) !== n.scope) report.scopes++
     if (n.role === 'Table') {
       const summary = oldSummary(ctx, n.d)
-      if (usefulSummary(doc, summary)) n.summary = summary
+      if (options.summaryTitle) {
+        n.summary = options.summaryTitle
+        if (summary !== n.summary) report.summaries++
+      } else if (usefulSummary(doc, summary)) n.summary = summary
       else if (n.summary) report.summaries++
       else if (summary) n.summary = summary
       report.tables++
@@ -617,15 +620,16 @@ export function preserveStructure(doc, parsed, plan, tree, options, report) {
     }
     if (isHeading(desired)) level = +desired.slice(1)
     if (desired === 'H1') report.h1++
-    if (role === 'Table' && n.items?.length) {
-      const table = signatures.get(signature(n.items))
-      if (!table) continue
-      matched.add(table)
-      if (options.summaries && table.summary && !usefulSummary(doc, oldSummary(ctx, n.d))) {
+    if (role === 'Table' && (options.summaryTitle || n.items?.length)) {
+      const table = signatures.get(signature(n.items || []))
+      if (table) matched.add(table)
+      const previous = oldSummary(ctx, n.d)
+      const summary = options.summaryTitle || table?.summary
+      if (options.summaries && summary && (options.summaryTitle ? previous !== summary : !usefulSummary(doc, previous))) {
         const attrs = tagAttrs(ctx, n.d)
         const original = tableAttrs(ctx, n.d)
         const updated = original?.clone() || ctx.obj({ O: 'Table' })
-        updated.set(N('Summary'), str(table.summary))
+        updated.set(N('Summary'), str(summary))
         n.d.set(N('A'), ctx.obj([...attrs.filter((a) => a !== original), updated]))
         report.summaries++
       }

@@ -129,6 +129,17 @@ def check(page, inputs, synthetic, axe):
             expect(page.locator('#process')).to_have_text('Process 3 PDFs')
             expect(page.locator('.file-state', has_text='Full auto-tagging')).to_have_count(2)
             expect(page.locator('.file-state', has_text='Repair existing tags')).to_have_count(1)
+            custom = 'Area 7 & North – Test'
+            page.locator('.file-control', has_text='Lump Sum Item').click()
+            page.locator('#pdf-title').fill(custom)
+            expect(page.locator('#title-summaries')).to_be_checked()
+            page.locator('.file-control', has_text='Line Item').click()
+            expect(page.locator('#pdf-title')).to_have_value('')
+            page.locator('#pdf-title').fill('Line review')
+            page.locator('#title-summaries').uncheck()
+            page.locator('.file-control', has_text='Lump Sum Item').click()
+            expect(page.locator('#pdf-title')).to_have_value(custom)
+            expect(page.locator('#title-summaries')).to_be_checked()
             scan('folder and mixed modes')
             page.locator('#process').click()
             expect(page.locator('#status')).to_contain_text('3 of 3 outputs ready', timeout=120000)
@@ -144,8 +155,14 @@ def check(page, inputs, synthetic, axe):
                     report = json.loads(archive.read(name[:-4] + '-report.json'))
                     assert report['sha256'] == hashlib.sha256(archive.read(name)).hexdigest()
                     assert report['tables'] == 1 and report['h1'] == 1
+                    assert report['options']['customTitle'] == {'item':custom,'line':'Line review','lump':''}[report['format']]
+                    assert report['options']['summaryTitle'] == (custom if report['format']=='item' else '')
                     routes[report['format']] = report['mode']
                 assert routes == {'lump': 'full', 'line': 'repair', 'item': 'full'}
+            page.locator('#pdf-title').fill('Revised title')
+            expect(page.locator('#batch')).to_be_disabled()
+            page.locator('#pdf-title').fill(custom)
+            expect(page.locator('#batch')).to_be_enabled()
             # Add a second folder. A failed inspection and both untagged
             # inputs must stay out of the next Repair-only ZIP.
             extra = Path(tmp) / 'other'

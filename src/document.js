@@ -8,7 +8,8 @@ import {
   PDFHexString,
   PDFString
 } from 'pdf-lib'
-import { N, raw, get, list, decode, readPage } from './streams.js'
+import { SaxesParser } from 'saxes'
+import { N, raw, get, list, decode, readPage, bin } from './streams.js'
 import { features, diagnostics, preservedResources } from './features.js'
 export const str = (s) => PDFHexString.fromText(s)
 export const key = (page, id) => page + ':' + id
@@ -174,14 +175,92 @@ export async function inspect(bytes) {
   const tree = inspectTree(doc)
   return { format, tagged: !!tree.root, tags: tree.nodes.length, pages: doc.getPageCount(), diagnostics: diagnostics(doc, tree, format) }
 }
+// Replace only the four document properties. Preserve other schemas, namespace
+// declarations, packet padding, and embedded descriptions byte for byte.
+const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
+const DC = 'http://purl.org/dc/elements/1.1/'
+const PDF = 'http://ns.adobe.com/pdf/1.3/'
+const titleField = t => (t.uri === DC && ['title','description','subject'].includes(t.local)) ||
+  (t.uri === PDF && t.local === 'Keywords')
+
+function titlePacket(xml, title, verify = false) {
+  const parser = new SaxesParser({xmlns:true})
+  const stack = [], cuts = [], found = []
+  let end = -1, current
+  parser.on('opentag', t => {
+    const parent = stack.at(-1)
+    const start = xml.lastIndexOf('<', parser.position-1)
+    if (t.uri === RDF && t.local === 'Description' && parent?.uri === RDF && parent.local === 'RDF') {
+      const attrs = Object.values(t.attributes)
+      t.document = !attrs.some(a => a.uri === RDF && a.local === 'about' && a.value)
+      if (t.document && attrs.some(titleField)) {
+        // XMP permits simple properties as attributes on rdf:Description.
+        const original = xml.slice(start,parser.position)
+        const clean = original.replace(/\s+([^\s=]+)\s*=\s*(?:"[^"]*"|'[^']*')/g,
+          (value,key) => titleField(t.attributes[key] || {}) ? '' : value)
+        cuts.push([start,parser.position,clean])
+        if (verify) throw Error('Duplicate metadata attribute after export.')
+      }
+    }
+    if (parent?.document && titleField(t)) current = {start, depth:stack.length, field:t.local, value:''}
+    stack.push(t)
+  })
+  const capture = text => { if (current) current.value += text }
+  parser.on('text',capture)
+  parser.on('cdata',capture)
+  parser.on('closetag', t => {
+    stack.pop()
+    if (current && current.depth === stack.length) {
+      cuts.push([current.start,parser.position,''])
+      found.push(current)
+      current = null
+    }
+    if (t.uri === RDF && t.local === 'RDF') {
+      if (end >= 0 || t.isSelfClosing) throw Error('Unsupported XMP container for title update.')
+      end = xml.lastIndexOf('</',parser.position-1)
+    }
+  })
+  parser.write(xml).close()
+  if (end < 0) throw Error('Missing XMP container for title update.')
+  if (verify) {
+    if (found.length !== 4 || new Set(found.map(f => f.field)).size !== 4 ||
+        found.some(f => f.value !== title)) throw Error('XMP title, description or keywords changed during export.')
+    return
+  }
+  const v = title.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  const alt = '<rdf:Alt><rdf:li xml:lang="x-default">' + v + '</rdf:li></rdf:Alt>'
+  const block = '<rdf:Description xmlns:rdf="' + RDF + '" rdf:about="" xmlns:dc="' + DC + '" xmlns:pdf="' + PDF + '">' +
+    '<dc:title>' + alt + '</dc:title><dc:description>' + alt + '</dc:description>' +
+    '<dc:subject><rdf:Bag><rdf:li>' + v + '</rdf:li></rdf:Bag></dc:subject>' +
+    '<pdf:Keywords>' + v + '</pdf:Keywords></rdf:Description>'
+  let out = '', pos = 0
+  for (const [a,b,s] of cuts) {
+    if (a < pos || b > end) throw Error('Overlapping XMP properties.')
+    out += xml.slice(pos,a) + s
+    pos = b
+  }
+  return out + xml.slice(pos,end) + block + xml.slice(end)
+}
+
+export function verifyTitle(doc, title) {
+  if ([doc.getTitle(),doc.getSubject(),doc.getKeywords()].some(value => value !== title))
+    throw Error('Document properties changed during export.')
+  const xml = new TextDecoder('utf-8',{fatal:true}).decode(bin(decode(get(doc.catalog,'Metadata'))))
+  titlePacket(xml,title,true)
+}
+
 // Remove inherited identification before validation. A previous assertion cannot be carried
 // forward to a newly modified file. Preserve unrelated XMP properties when possible.
-export function metadata(doc, title) {
+export function metadata(doc, title, custom = '') {
   const c = doc.catalog,
     ctx = doc.context,
     m = get(c, 'Metadata')
   if (title) {
-    if (!doc.getTitle()?.trim()) doc.setTitle(title)
+    if (custom) {
+      doc.setTitle(custom)
+      doc.setSubject(custom)
+      doc.setKeywords([custom])
+    } else if (!doc.getTitle()?.trim()) doc.setTitle(title)
     if (!get(c, 'Lang')) c.set(N('Lang'), PDFString.of('en-US'))
     doc.catalog.getOrCreateViewerPreferences().setDisplayDocTitle(true)
   }
@@ -201,7 +280,8 @@ export function metadata(doc, title) {
       throw Error('Cannot safely remove a complex PDF/UA identifier.')
   }
   if (/pdfuaid:part/i.test(xml)) throw Error('Unexpected PDF/UA metadata.')
-  if (title && !/<dc:title\b/.test(xml)) {
+  if (title && custom) xml = titlePacket(xml,custom)
+  else if (title && !/<dc:title\b/.test(xml)) {
     const text = doc.getTitle().replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     xml = xml.replace(
       '</rdf:RDF>',

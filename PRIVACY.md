@@ -20,6 +20,8 @@ Local preflight reads the original and exported bytes. When available, the brows
 
 Saved PDFs, JSON reports, downloaded ZIPs and browser download history can retain filenames or project details. Cloud-synced directories, extensions, OS backup features and a separate PDF checker are outside this app’s control. Use a local folder and disable Acrobat cloud-based auto-tagging before the separate Adobe trial. The app preserves existing destinations and document properties. It is not a redaction or sanitization tool. Treat unexpected inputs as untrusted.
 
+Titles entered in the app stay in the tab until removal or closing. Custom titles become part of exported PDF metadata and, when selected, the table summaries. The local JSON change report also contains the title settings. Copy diagnostics excludes the title.
+
 ## How to verify
 
 Open developer tools, clear the Network log, process an input and download a report. Inspect requests for static resources only. For a stronger check, open the standalone HTML with networking disabled, then import a test PDF. The optional browser test rejects requests outside the local build. Keep test PDFs and reports outside the source tree. Only generated synthetic fixtures belong in the repository.

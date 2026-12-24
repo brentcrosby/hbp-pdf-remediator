@@ -450,3 +450,39 @@ test('an inconclusive glyph probe alone does not block identification, a confirm
   check('notdef-winansi').status = 'issue'
   assert.ok(uaDecision(report).blockingChecks.includes('notdef-winansi'))
 })
+
+test('custom title replaces Info and XMP, including attributes, and actual table summaries', async () => {
+  const title = 'North & South – <HBP> "Été" 東'
+  const input = await load(await fixture('item')), ctx = input.context
+  input.setTitle('Old title')
+  input.setSubject('old subject')
+  input.setKeywords(['original'])
+  const xmp = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+    '<rdf:Description rdf:about="" xmlns:d="http://purl.org/dc/elements/1.1/" ' +
+    'xmlns:p="http://ns.adobe.com/pdf/1.3/" p:Keywords="old keywords" d:description="old text">' +
+    '<d:title>old value</d:title><d:subject/><p:Producer>Original producer</p:Producer>' +
+    '</rdf:Description></rdf:RDF>'
+  input.catalog.set(N('Metadata'),ctx.register(ctx.stream(xmp,{Type:'Metadata',Subtype:'XML'})))
+  const source = await save(input)
+  const first = await processPDF(source,{mode:'full',customTitle:title})
+  for (const [out,want] of [[first,title],
+    [await processPDF(first.bytes,{customTitle:'Repaired'}),'Repaired'],
+    [await processPDF(first.bytes,{tables:false,customTitle:'Limited'}),'Limited']]) {
+    const doc = await load(out.bytes)
+    assert.deepEqual([doc.getTitle(),doc.getSubject(),doc.getKeywords()],[want,want,want])
+    const xml = decode(get(doc.catalog,'Metadata'))
+    assert.match(xml,/Original producer/)
+    assert.doesNotMatch(xml,/old keywords|old text|old value/)
+    assert.equal(out.report.summaries,1)
+    const table = inspectTree(doc).nodes.find(t=>t.role==='Table')
+    assert.ok(list(get(table.d,'A')).some(a => name(get(doc.context.lookup(a),'Summary')) === want))
+    assert.deepEqual(readText(doc),readText(input))
+    assert.equal(out.report.h1,1)
+  }
+  const auto = await processPDF(source,{mode:'full',customTitle:title,summaryStyle:'automatic'})
+  assert.match(attr(inspectTree(await load(auto.bytes)).nodes.find(t=>t.role==='Table').d,'Summary'),/construction/)
+  const off = await processPDF(source,{mode:'full',metadata:false,customTitle:title})
+  assert.equal((await load(off.bytes)).getTitle(),'Old title')
+  const stripped = await processPDF(first.bytes,{mode:'strip',customTitle:'Ignored'})
+  assert.equal((await load(stripped.bytes)).getTitle(),title)
+})

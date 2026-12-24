@@ -42,6 +42,12 @@ python test/validate.py "$D/original.pdf" "$D/published-repair.pdf" repair --pdf
 
 Skip the B command until Adobe input exists. Also compare B against A to identify any changes introduced by Acrobat. Inspect **both** `regressionPass` and `veraPDF.failures`. Exit status reflects project checks. A passing regression suite can coexist with unresolved PDF/UA issues. Use `--expect-ua yes` for an identified output and `--expect-ua no` for a withheld or stripped one. With `--expect-ua yes --vera`, a machine validation failure also fails the regression run. The default auto setting verifies any identifier it finds. Strip always forbids identification.
 
+## Version 0.6 title checks
+
+Set a different title on each of two reports and leave a third blank. Disable title-based summaries on the second one. Switch files and verify each setting before processing. Check Title, Subject and Keywords in Acrobat, then inspect each table's Summary in Table Properties. Confirm that printed headings and filenames have stayed the same. A title changed after processing requires a fresh export.
+
+The three AMBAG Repair tests used titles containing Unicode, ampersands and angle brackets. An independent pikepdf inspection found the specified document properties and all 157 matching table summaries. MuPDF found identical extracted page text and pixel renders across all 42 pages at 72 dpi. The veraPDF PDF/UA-1 profile passed the two lump sum formats. The Line Item control retained the known glyph and missing identification findings. Neither PAC 3 nor Acrobat was run here.
+
 ## Version 0.5 glyph and filename checks
 
 Run the March 2026 AMBAG Line Item sample and another report together. Confirm the glyph prompt identifies page 6, code 0x00 after the October 2018 survey note. Keep it first and verify the issue remains. Open **Review glyphs**, confirm deletion and inspect the new file and report. Check both names in the ZIP with renaming off and on. Repeat from a stripped copy using Full.
