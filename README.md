@@ -45,7 +45,7 @@ The batch finishes before the glyph dialog opens. Check the highlighted detail a
 
 ### Edited copies and diagnostics
 
-An Acrobat save may leave layer settings or an attachment index even after tag removal. **PDF diagnostics** shows technical flags and a fixed failure category. Supported layers and passive attachments are preserved. A real portfolio requires opening its individual report. Strip can retain hidden text layers, while the tagging modes stop when visibility makes reading order uncertain. See [troubleshooting](PREFLIGHT.md#when-a-line-item-report-stops). Do not share a work PDF or full report to diagnose a technical flag.
+An Acrobat save may leave layer settings or an attachment index even after tag removal. **PDF diagnostics** shows technical flags and a fixed failure category. Supported layers and passive attachments are preserved. A real portfolio requires opening its individual report. Strip can retain hidden text layers, while the tagging modes stop when visibility makes reading order uncertain. See [troubleshooting](PREFLIGHT.md#when-processing-stops). Do not share a work PDF or full report to diagnose a technical flag.
 
 ## Validation
 
