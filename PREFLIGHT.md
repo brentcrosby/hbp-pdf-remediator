@@ -2,7 +2,7 @@
 
 Version 0.5.0 · December 23, 2026
 
-[Open PDF Remediator](https://brentcrosby.github.io/hbp-pdf-remediator/). Process a public test report, select its **Results** and open **Local check details**. Filter by issues, cautions, manual checks, untested items or all checks. The comparison counts affected checks once each. Detail rows show occurrence counts and a bounded set of examples. The initial comparison includes the input's existing defects. The detail list describes the export. Download **Report (.json)** to see both lists and changes by check ID.
+[Open PDF Remediator](https://brentcrosby.github.io/pdf-remediator/). Process a public test report, select its **Results** and open **Local check details**. Filter by issues, cautions, manual checks, untested items or all checks. The comparison counts affected checks once each. Detail rows show occurrence counts and a bounded set of examples. The initial comparison includes the input's existing defects. The detail list describes the export. Download **Report (.json)** to see both lists and changes by check ID.
 
 The app reads the input and saved PDF independently of the planned edits. The checker and writer share the underlying PDF readers, so common parsing errors are possible. There is no PAC binary, service, proprietary code or certification in this app. A comparison is only available when both scans complete. Each export starts without inherited PDF/UA claims. After local validation, eligible Repair and Full downloads receive a new PDF/UA-1 identifier automatically. If withheld, a metadata issue can remain even when the structure improves. See the [eligibility rules](ARCHITECTURE.md#automatic-pdfua-1-identification). Stripped copies deliberately trigger tagging issues.
 

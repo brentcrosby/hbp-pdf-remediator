@@ -4,7 +4,7 @@ An independent, experimental desktop browser tool for three financial report lay
 
 ## Try it
 
-[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). The app compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
+[Open the live application](https://brentcrosby.github.io/pdf-remediator/). The app compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
 
 For a folder of **Lump Sum Backup**, **Lump Sum Item** and **Line Item** reports, choose **Choose folder** or drop the folder onto Documents. Subfolders are included. Check the file list before processing. Select **Auto** to repair tagged files and fully tag untagged files in the same run. Choose **Process PDFs**, then **Download ZIP**. ZIPs contain only PDFs by default. Enable **Include JSON reports in ZIP** before downloading to add matching reports. Individual reports remain available. Check for skipped files or errors before treating a batch as complete.
 
