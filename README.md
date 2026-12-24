@@ -1,12 +1,12 @@
 # PDF Remediator
 
-An independent, experimental desktop browser tool for three financial report layouts. No government affiliation or endorsement. Use public test documents and verify every result before relying on it.
+PDF Remediator is an independent, experimental browser tool for repairing accessibility tags in PDFs with supported layouts. Files stay on your device. Verify each export before distribution. No government affiliation or endorsement.
 
 ## Try it
 
 [Open the live application](https://brentcrosby.github.io/pdf-remediator/). The app compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
 
-For a folder of **Lump Sum Backup**, **Lump Sum Item** and **Line Item** reports, choose **Choose folder** or drop the folder onto Documents. Subfolders are included. Check the file list before processing. Select **Auto** to repair tagged files and fully tag untagged files in the same run. Choose **Process PDFs**, then **Download ZIP**. ZIPs contain only PDFs by default. Enable **Include JSON reports in ZIP** before downloading to add matching reports. Individual reports remain available. Check for skipped files or errors before treating a batch as complete.
+Select **Choose folder** or drop a folder onto Documents. Subfolders are included. Check the file list before processing. Select **Auto** to repair tagged files and fully tag untagged files in the same run. Choose **Process PDFs**, then **Download ZIP**. ZIPs contain only PDFs by default. Enable **Include JSON reports in ZIP** before downloading to add matching reports. Individual reports remain available. Check for skipped files or errors before treating a batch as complete.
 
 You can also select individual PDFs. Inspect the original pages and the detected format. Choose a mode and select **Process PDFs**. Review each result, save the new PDF and JSON report, or use **Download ZIP** for multiple results. The input is read-only.
 
@@ -23,19 +23,19 @@ The identifier is a conformance claim. Local checks alone cannot establish acces
 
 ### Set the PDF title
 
-Select a file in Documents. The app suggests a title such as **Monterey Line Item 20261102** from the city or region in the filename, the detected report type and the date in the filename. It recognizes common agency abbreviations and both `montere` and `monetere`. Check the suggested place, especially for regional reports.
+Select a PDF in Documents to review the title suggested from its filename and contents. Check the suggested fields before processing.
 
 Edit any of the three fields to rebuild the title, or type directly in **Final PDF title**. Editing a part replaces any freeform title. **Reset suggestion** restores the original suggestion for this file. Fill in missing parts if a place or a single valid date could not be inferred.
 
- The title fills the document title, description (Subject) and keywords. **Use this title for all table summaries** starts checked and replaces existing summaries as well. Clear it to use normal table-specific summaries, which can help readers distinguish funding grids. Leave the title blank for the original automatic behavior.
+The title fills the document title, description (Subject) and keywords. **Use this title for all table summaries** starts checked and replaces existing summaries as well. Clear it to use normal table-specific summaries, which can help readers distinguish funding grids. Leave the title blank for the original automatic behavior.
 
-By default, edits affect the selected document only. For a mixed batch, load all PDFs, choose **Auto**, then enter a city and valid YYYYMMDD date on one file. **Apply city and date to all** replaces final titles throughout the current queue, including custom titles. Each file keeps its own report type and summary preference. Files without a type are skipped. You can still edit individual titles afterward.
+By default, edits affect the selected document only. For a mixed batch, load all PDFs, choose **Auto**, then enter a city and valid YYYYMMDD date on one file. **Apply city and date to all** replaces final titles throughout the current queue, including custom titles. Each file retains its own document label and summary preference. Files without a label are skipped. You can still edit individual titles afterward.
 
 The title editor controls metadata. It leaves the printed heading, filename and page content intact. The metadata and summary switches still apply. Strip ignores the override. After changing a title, process the file again before downloading.
 
 ### Names and glyph review
 
-Enable **Use PDF titles as filenames** for downloads such as `Monterey Line Item 20261102.pdf`. This also applies to ZIP contents and the matching report names. Files without an applied title keep their original names. Invalid filename characters are replaced and long names may be shortened.
+Enable **Use PDF titles as filenames** to name downloaded PDFs after their titles. This also applies to ZIP contents and the matching report names. Files without an applied title keep their original names. Invalid filename characters are replaced and long names may be shortened.
 
 Both filename options start off. Downloads keep the original PDF name, including its extension. Save outputs to a separate directory to avoid replacing originals. A browser can add a number to resolve conflicts. For duplicate names the ZIP uses separate numbered folders. Enable **Rename output PDFs by mode** to append the processing mode to either naming style.
 
@@ -47,21 +47,9 @@ The batch finishes before the glyph dialog opens. Check the highlighted detail a
 
 An Acrobat save may leave layer settings or an attachment index even after tag removal. **PDF diagnostics** shows technical flags and a fixed failure category. Supported layers and passive attachments are preserved. A real portfolio requires opening its individual report. Strip can retain hidden text layers, while the tagging modes stop when visibility makes reading order uncertain. See [troubleshooting](PREFLIGHT.md#when-a-line-item-report-stops). Do not share a work PDF or full report to diagnose a technical flag.
 
-## Results on the three AMBAG reports
+## Validation
 
-Both the repaired published originals and fully tagged baselines produced the following counts. All three public originals had existing tags. A fresh Adobe auto-tag trial remains pending.
-
-| Check | Lump Sum Backup | Line Item | Lump Sum Item |
-| --- | ---: | ---: | ---: |
-| Pages | 32 | 8 | 2 |
-| Tables before → after | 5 → 147 | 14 → 9 | 1 → 1 |
-| Single H1 / linked annotations | 1 / 2 | 1 / 2 | 1 / 1 |
-| Financial values checked in cells | 1,002 | 194 | 35 |
-| Real blank data cells | 5,343 | 827 | 10 |
-| PDF/UA-1 identifier | Included | Withheld | Included |
-| Remaining veraPDF UA-1 failed checks | 0 | 2 | 0 |
-
-The nine Line Item tables include three multi-page Phase Funding Details histories. The engine found 46 previously unassociated monetary runs in the Lump Sum report. It retained all displayed figures, including 12 possible rounding or OCR discrepancies. The separate Lump Sum Item grid retained three one-dollar row discrepancies. Both remediation modes passed all 106 veraPDF UA-1 rules on these two lump sum formats. These results retain the original page 6 glyph. After confirming deletion of that one stray glyph, both Line Item test exports included the identifier and passed veraPDF’s machine checks.
+See the [testing guide](TESTING.md) for sample results, known limitations and steps to verify exports in Acrobat, PAC 3 and veraPDF.
 
 ## Local setup
 
