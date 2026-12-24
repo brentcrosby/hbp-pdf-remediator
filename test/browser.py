@@ -135,11 +135,11 @@ def check(page, inputs, synthetic, axe):
             with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
                 names = archive.namelist()
                 assert len(names) == len(set(names)) == 6
-                assert not any('/' in n or '\\' in n or 'private-' in n for n in names)
-                assert sum(n.endswith('-same-fully-tagged.pdf') for n in names) == 2
+                assert not any('\\' in n or 'private-' in n for n in names)
+                assert sorted(Path(n).name for n in names if n.lower().endswith('.pdf')) == ['same.pdf', 'same.pdf', 'tagged.PDF']
                 routes = {}
                 for name in names:
-                    if not name.endswith('.pdf'):
+                    if not name.lower().endswith('.pdf'):
                         continue
                     report = json.loads(archive.read(name[:-4] + '-report.json'))
                     assert report['sha256'] == hashlib.sha256(archive.read(name)).hexdigest()
@@ -165,7 +165,7 @@ def check(page, inputs, synthetic, axe):
             expect(page.locator('#status')).to_contain_text('1 of 1 outputs ready. 3 skipped.')
             with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
                 assert len(archive.namelist()) == 2
-                assert any(n.endswith('-tagged-repaired.pdf') for n in archive.namelist())
+                assert 'tagged.PDF' in archive.namelist()
             page.locator('#clear').click()
         print('Verified mixed 3-format folder, automatic routing, safe ZIP and skipped files')
 
@@ -174,6 +174,11 @@ def check(page, inputs, synthetic, axe):
         page.locator('#process').click()
         page.locator('#status', has_text='outputs ready').wait_for(timeout=120000)
         assert '2 of 2 outputs ready' in page.locator('#status').inner_text(), page.locator('#queue').inner_text()
+        if not synthetic and mode != 'strip' and not limited:
+            expect(page.locator('#glyph')).to_be_visible()
+            expect(page.locator('#glyph-info')).to_contain_text('Page 6')
+            expect(page.locator('#delete-glyph')).to_be_enabled(timeout=30000)
+            page.locator('#keep-glyph').click()
         scan(mode)
         pdfs = []
         with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
@@ -212,7 +217,7 @@ def check(page, inputs, synthetic, axe):
                             assert 'notdef-winansi' in ua['blockingChecks'] and 'Page 6' in ua['reason']
                 pdfs.append(pdf)
         assert download('#results .primary') in pdfs
-        report_button = '#results .button:not(.primary)'
+        report_button = '#results button:has-text("Report (.json)")'
         active = json.loads(download(report_button))
         assert active['mode'] == mode
         expect(page.locator('#ua-result')).to_have_attribute('data-status', active['pdfUa1']['status'])

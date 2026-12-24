@@ -190,7 +190,7 @@ function textFont(dict) {
     return [cmap.get(b) ?? char, w / 1000]
   }
 }
-export function readPage(page, index, strip = false) {
+export function readPage(page, index, strip = false, review = null) {
   const { node } = page,
     ctx = node.context,
     resources = node.Resources(),
@@ -249,21 +249,52 @@ export function readPage(page, index, strip = false) {
       let text = '',
         advance = 0,
         inkEnd = 0
-      for (const { raw: v } of group) {
+      const rewritten = []
+      let changed = false
+      for (const { raw: v, start: offset } of group) {
         if (numeric.test(v)) {
+          rewritten.push(v)
           advance -= (+v * st.size * st.tz) / 1000
           continue
         }
         const str =
           v[0] === '(' ? PDFString.of(v.slice(1, -1)) : PDFHexString.of(v.slice(1, -1).replace(/\s/g, ''))
         const bytes = str.asBytes(), step = st.font.twoByte ? 2 : 1
+        let from = 0
+        const literal = end => '<' + Array.from(bytes.subarray(from,end), v => v.toString(16).padStart(2,'0')).join('') + '>'
         if (bytes.length % step) throw Error('Truncated two-byte character.')
         for (let i = 0; i < bytes.length; i += step) {
           const b = step === 2 ? bytes[i] * 256 + bytes[i + 1] : bytes[i]
           const [ch, w] = st.font(b)
-          text += ch
-          advance += (w * st.size + st.tc + (step === 1 && b === 32 ? st.tw : 0)) * st.tz
+          const shift = w * st.size + st.tc + (step === 1 && b === 32 ? st.tw : 0)
+          let discard = false
+          if (review?.missing(st.dict, b, ch)) {
+            const dx = m[0] * st.tz
+            const editable = st.tr === 0 && dx > 0 && st.size > 0 &&
+              !marks.some(mark => mark.keep && !mark.layer) &&
+              /^(?:Tj|TJ)$/.test(code.slice(-2)) && /^[\x00\ufffd-\uffff]$/.test(ch) &&
+              Math.abs(shift/st.size) < 10
+            discard = review.decide({
+              id: [index, offset, i, b].join('-'), page: index + 1,
+              x: m[4] + advance*m[0], y: height - m[5] - st.rise*m[3],
+              height: m[3]*st.size, width: Math.max(1, dx*w*st.size),
+              code: '0x' + b.toString(16).padStart(step*2,'0'), editable
+            })
+          }
+          if (discard) {
+            changed = true
+            if (i > from) rewritten.push(literal(i))
+            from = i + step
+            // Replace only the missing glyph with the same advance. Small
+            // TJ adjustments stay below the parser's table-column threshold.
+            let delta = -1000*shift/st.size
+            while (delta < -400) { rewritten.push('-400'); delta += 400 }
+            rewritten.push(delta.toFixed(8))
+          } else text += ch
+          advance += shift * st.tz
         }
+        if (!from) rewritten.push(v)
+        else if (from < bytes.length) rewritten.push(literal(bytes.length))
         // A TJ displacement advances the next column without changing the
         // visual width of the preceding word or amount.
         if (bytes.length) inkEnd = advance
@@ -289,7 +320,7 @@ export function readPage(page, index, strip = false) {
         block,
         index: runs.length
       }
-      const cmd = chunks.length === 1 ? code : '[' + group.map((v) => v.raw).join(' ') + '] TJ'
+      const cmd = changed ? '[' + rewritten.join(' ') + '] TJ' : chunks.length === 1 ? code : '[' + group.map((v) => v.raw).join(' ') + '] TJ'
       if (text.length) {
         runs.push(t)
         replacements.push({ t, cmd })
@@ -381,6 +412,7 @@ export function readPage(page, index, strip = false) {
           break
         case 'Tf':
           if (!fonts.has(a[0])) fonts.set(a[0], textFont(get(fontDict, a[0].slice(1))))
+          st.dict = get(fontDict, a[0].slice(1))
           st.font = fonts.get(a[0])
           st.size = num[1]
           break

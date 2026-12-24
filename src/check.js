@@ -1076,7 +1076,7 @@ export async function scan(input) {
   )
   checks.sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group))
   return {
-    version: '0.4.0',
+    version: '0.5.0',
     pac3Executed: false,
     tool: 'HBP independent preflight',
     format,

@@ -1,3 +1,4 @@
+import { glyphReview } from './glyphs.js'
 import { readPage, get } from './streams.js'
 import {
   drop,
@@ -23,7 +24,7 @@ export { inspect } from './document.js'
 // original bytes and the serialized copy rather than trusting the repair plan.
 async function auditCopies(input, output, report, progress, recheck) {
   const started = performance.now()
-  report.version = '0.4.0'
+  report.version = '0.5.0'
   report.sha256 = null
   report.pac3Executed = false
   for (const [field, bytes, description, fraction] of [
@@ -42,6 +43,8 @@ async function auditCopies(input, output, report, progress, recheck) {
   }
   output = await finishUa(output, report, recheck, scan, progress)
   if (report.mode !== 'strip') {
+    if (report.preflight?.stats.visibleTextShows && report.preflight.checks.some(c => c.id === 'notdef-winansi' && c.status === 'untested'))
+      report.warnings.push('Some glyphs could not be verified locally. Check font coverage in PAC 3 and veraPDF before use.')
     if (report.pdfUa1.status === 'withheld')
       report.warnings.push('PDF/UA-1 identifier withheld. ' + report.pdfUa1.reason)
     report.manual.push('Run PAC 3 and Acrobat on this exact file. Resolve outstanding issues and repeat checks after any edits.')
@@ -199,7 +202,8 @@ async function verify(bytes, doc, report, parsed, options, preserved, identified
 }
 export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
   const start = performance.now(),
-    options = { ...defaults, ...opts },
+    { removeGlyphs = [], ...settings } = opts,
+    options = { ...defaults, ...settings },
     mode = options.mode,
     strip = mode === 'strip'
   if (!['strip', 'repair', 'full'].includes(mode)) throw Error('Unknown processing mode.')
@@ -211,6 +215,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
     throw Error('No existing tag tree. Auto-tag a copy in Acrobat or select Full Auto-Tagging.')
   if (mode === 'full' && tree.root)
     throw Error('This file is already tagged. Use Repair or supply a separate untagged copy.')
+  const review = glyphReview(removeGlyphs)
   const parsed = []
   for (const [i, p] of doc.getPages().entries()) {
     onProgress(
@@ -218,7 +223,7 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
       'Reading page ' + (i + 1) + ' of ' + doc.getPageCount()
     )
     try {
-      parsed.push(readPage(p, i, strip))
+      parsed.push(readPage(p, i, strip, strip || !options.tables ? null : review))
     } catch (e) {
       throw Error('Page ' + (i + 1) + ' — ' + e.message)
     }
@@ -253,6 +258,9 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
     manual: [],
     options
   }
+  if (review.wanted.size) throw Error('The selected glyph could not be matched. Reopen the original file.')
+  report.deletedGlyphs = review.removed
+  if (review.removed.length) report.manual.push('Confirmed glyph deletions are listed in deletedGlyphs. Verify the surrounding text on each affected page.')
   report.catalogChecks = { emptyIndexesRemoved: preserved.empty, layerGroups: preserved.layers,
     attachmentsRetained: preserved.attachments, pageFormsRetained: preserved.forms }
   if (preserved.layers) report.manual.push('Layer settings retained. Compare default visibility and print views in Acrobat.')
@@ -324,5 +332,5 @@ export async function processPDF(bytes, opts = {}, onProgress = () => {}) {
     candidate => verify(candidate, doc, report, parsed, options, preserved, true))
   report.timeMs = Math.round(performance.now() - start)
   onProgress(1, 'Export ready for review')
-  return { bytes: finalBytes, report }
+  return { bytes: finalBytes, report, glyphs: review.pending }
 }

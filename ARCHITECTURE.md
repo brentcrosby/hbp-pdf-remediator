@@ -1,6 +1,6 @@
 # How the engine works
 
-Version 0.4.0 · December 23, 2026
+Version 0.5.0 · December 23, 2026
 
 ## Design choices
 
@@ -10,7 +10,7 @@ Alternatives considered included [qpdf](https://github.com/qpdf/qpdf) compiled t
 
 ## Folder imports
 
-The file picker accepts multiple PDFs or a directory. Folder drops use the browser directory reader when available. Each directory is read until it yields an empty batch. The app keeps the selected files in memory and omits parent paths from the ZIP. Auto routes each file by its original tag status, with template detection and table reconstruction enabled. It never chains Strip into a repair. The worker runs one PDF at a time. Indexed output names prevent collisions among matching basenames. A later run starts a fresh ZIP selection even when a skipped file still has an earlier individual download.
+The file picker accepts multiple PDFs or a directory. Folder drops use the browser directory reader when available. Each directory is read until it yields an empty batch. The app keeps the selected files in memory and omits parent paths from the ZIP. Auto routes each file by its original tag status, with template detection and table reconstruction enabled. It never chains Strip into a repair. The worker runs one PDF at a time. Original names are the default. The ZIP uses generated folders to separate duplicate names after case folding and Unicode normalization. A later run starts a fresh ZIP selection even when a skipped file still has an earlier individual download.
 
 ## Pipeline
 
@@ -46,11 +46,15 @@ With table reconstruction and metadata updates enabled, Repair and Full can alig
 
 When a matching cell is reused in a reconstructed grid, inherited private geometry and recognition estimates can describe its old position. Repair copies affected dictionaries before removing specific obsolete estimates. It preserves compatible presentation attributes such as line height and border colors and leaves shared dictionaries intact. It also removes cell-only attributes after a change to a non-cell role. An unchanged grid keeps its original estimates. The report counts the removed fields. This process does not change text or drawing operators.
 
+## Optional character deletion
+
+The worker records the page, token offset, byte offset, character code and bounds of each candidate. Review uses PDF.js to render a local clip from the original. The UI only enables deletion after rendering. The reader accepts visible horizontal Tj or TJ text with a null, replacement or noncharacter mapping. Ordinary decoded text and OCR are protected. Each confirmation invokes the original processing options with the approved occurrence keys on the original bytes. The writer keeps other string bytes and replaces the selected code with a TJ displacement, including character spacing. Reopening verifies the revised layout and remaining text. A stale key or failed export leaves the earlier copy available. Strip and limited Repair do not edit glyphs.
+
 ## Automatic PDF/UA-1 identification
 
 The regular Repair and Full pipelines use `src/ua.js`. All nine settings must be on, including metadata. Each file is evaluated independently. The app removes inherited claims before validating the new structure, checks both scans completed and compares the planned and serialized tag, table, page, H1 and link counts. Content coverage, heading and table hierarchy, header associations, fiscal positions, language, links, XMP title, relevant fonts and other local technical checks must be clear. Only the missing identifier itself is expected at this stage.
 
-Retained layers, attachments, untested nested forms, blocking issues and most cautions prevent identification. Remaining diagnostics for human review can include an unusually large outline, indirect header paths that reach data cells, one-dollar differences between displayed figures and totals, and an OCR-only 1/l/I ambiguity when both accessible link descriptions agree independently of OCR. Amounts and links stay unchanged. General parser validation, exhaustive font checks and features outside the HBP scope remain external. An untested glyph probe alone does not block a file whose text is entirely invisible OCR. Partial coverage of visible text blocks the identifier.
+Retained layers, attachments, untested nested forms, blocking issues and most cautions prevent identification. Remaining diagnostics for human review can include an unusually large outline, indirect header paths that reach data cells, one-dollar differences between displayed figures and totals, and an OCR-only 1/l/I ambiguity when both accessible link descriptions agree independently of OCR. Amounts and links stay unchanged. General parser validation, exhaustive font checks and features outside the HBP scope remain external. An untested glyph probe alone does not block a file whose text is entirely invisible OCR. An inconclusive browser glyph probe by itself is advisory. Confirmed missing glyphs still block identification.
 
 The writer finds one RDF container using namespace-aware XML parsing and adds one document-level `pdfuaid:part` equal to 1 in the standard XMP namespace. Existing PDF/A identification requires separate review. The new PDF stays in memory until the engine reopens it, verifies a single well-formed identifier, repeats the structure and content checks and confirms all other preflight outcomes are unchanged. If this step fails the engine returns the earlier verified copy without an identifier. A failed mandatory integrity check still stops export. The fingerprint and comparison always describe the actual download.
 

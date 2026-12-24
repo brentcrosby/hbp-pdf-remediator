@@ -141,16 +141,7 @@ export function glyphProbe(rule, stats) {
         }
         for (const b of bytes) {
           // WinAnsi bullet slots and glyph aliases.
-          const cp =
-            b < 128
-              ? b
-              : [127, 129, 141, 143, 144, 157].includes(b)
-                ? 0x2022
-                : b === 160
-                  ? 32
-                  : b === 173
-                    ? 45
-                    : decoder.decode(Uint8Array.of(b)).codePointAt(0)
+          const cp = winCode(b, decoder)
           stats.checkedGlyphBytes++
           if (!map.win(cp)) bad(where + ' · byte 0x' + b.toString(16).padStart(2, '0') + ' · glyph index 0')
         }
@@ -165,5 +156,44 @@ export function glyphProbe(rule, stats) {
       if ((partial || skipped || !stats.checkedGlyphBytes) && !bad.record.count)
         bad.record.status = 'untested'
     },
+  }
+}
+
+function winCode(b, decoder) {
+  return b < 128
+    ? b
+    : [127, 129, 141, 143, 144, 157].includes(b)
+      ? 0x2022
+      : b === 160
+        ? 32
+        : b === 173
+          ? 45
+          : decoder.decode(Uint8Array.of(b)).codePointAt(0)
+}
+
+// Keep review candidates separate from the downloadable report. The key
+// identifies an occurrence in the immutable source, never a global replace.
+export function glyphReview(ids) {
+  const maps = new Map(), decoder = new TextDecoder('windows-1252')
+  const pending = [], removed = [], wanted = new Set(ids)
+  return { pending, removed, wanted,
+    missing(font, b, ch) {
+      if (!maps.has(font)) {
+        try { maps.set(font, glyphMap(font)) } catch { maps.set(font, null) }
+      }
+      const map = maps.get(font)
+      return /[\x00\ufffd-\uffff]/.test(ch) || (map && (map.limit ?
+        b === 0 || b >= map.limit : !map.win(winCode(b, decoder))))
+    },
+    decide(candidate) {
+      if (!wanted.delete(candidate.id)) {
+        pending.push(candidate)
+        return false
+      }
+      if (!candidate.editable) throw Error('This character needs manual review.')
+      const {page, x, y, code} = candidate
+      removed.push({page, x, y, code})
+      return true
+    }
   }
 }

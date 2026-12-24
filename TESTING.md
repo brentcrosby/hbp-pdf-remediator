@@ -42,11 +42,17 @@ python test/validate.py "$D/original.pdf" "$D/published-repair.pdf" repair --pdf
 
 Skip the B command until Adobe input exists. Also compare B against A to identify any changes introduced by Acrobat. Inspect **both** `regressionPass` and `veraPDF.failures`. Exit status reflects project checks. A passing regression suite can coexist with unresolved PDF/UA issues. Use `--expect-ua yes` for an identified output and `--expect-ua no` for a withheld or stripped one. With `--expect-ua yes --vera`, a machine validation failure also fails the regression run. The default auto setting verifies any identifier it finds. Strip always forbids identification.
 
+## Version 0.5 glyph and filename checks
+
+Run the March 2026 AMBAG Line Item sample and another report together. Confirm the glyph prompt identifies page 6, code 0x00 after the October 2018 survey note. Keep it first and verify the issue remains. Open **Review glyphs**, confirm deletion and inspect the new file and report. Check both names in the ZIP with renaming off and on. Repeat from a stripped copy using Full.
+
+Both modes retained 194 fiscal positions and passed all 106 veraPDF 1.30.4 UA-1 machine rules after the single deletion. In MuPDF at 144 dpi, each revised output differed from the original by 34 pixels inside that glyph on page 6. Other pages were unchanged. The ordinary preservation validator expects identical text and pixels, so use the unedited control for that test. Chromium and WebKit exercised the preview, Keep, re-opening, deletion, fresh identification, individual names and ZIP names. The Node suite passed 63 tests. PAC 3 and Acrobat remain pending.
+
 ## Version 0.4 folder regression
 
 1. Put the three public reports linked above into one local folder, plus a non-PDF file. Choose the folder in Documents. Confirm the non-PDF is skipped. Choose **Auto** and verify three Repair routes before processing.
 2. Select **Download ZIP**. Verify three PDFs and their matching JSON reports. Compare each report fingerprint to the corresponding exported PDF. The folders on disk must be unchanged.
-3. Repeat with two stripped inputs and one tagged file. Expect two Full routes and one Repair. Also test duplicate basenames in subfolders. The ZIP should retain all successful files with separate numeric prefixes. A blocked PDF must not contribute an old result to a new ZIP.
+3. Repeat with two stripped inputs and one tagged file. Expect two Full routes and one Repair. Also test duplicate basenames in subfolders. The ZIP should retain all successful files with separate folders for duplicate names. A blocked PDF must not contribute an old result to a new ZIP.
 4. Run the validator above on each output. Use the correct original for the mode. Review each report separately in PAC 3 and Acrobat.
 
 The offline Chromium folder runs with all three tagged AMBAG originals and with only Backup tagged produced six expected outputs. They matched the individually validated PDFs byte for byte. No external requests occurred. Separate synthetic cases cover empty indexes, named properties, visible and hidden layers, passive attachments, real portfolios, technical clipboard content and mixed batches.

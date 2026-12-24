@@ -420,3 +420,33 @@ test('only reconcile the verified FileMaker registry pair when no other encoding
   assert.equal(normalizeCID(doc),0)
   assert.equal(decode(encoding),src)
 })
+
+test('a deletion is limited to the confirmed occurrence and keeps the next text position', async () => {
+  const {glyphReview} = await import('../src/glyphs.js')
+  const doc = await cidSample(), page = doc.getPage(0)
+  const set = s => page.node.set(N('Contents'),doc.context.register(doc.context.flateStream(s)))
+  set('BT /F0 10 Tf 40 512 Td [<010000000101> 20 <0000>] TJ <0102> Tj ET')
+  const preview = glyphReview([])
+  const before = readPage(page,0,false,preview)
+  assert.equal(preview.pending.length,2)
+  assert.equal(before.runs[0].text,'0\ufffd1\ufffd')
+  const review = glyphReview([preview.pending[0].id])
+  const revised = readPage(page,0,false,review)
+  assert.equal(review.removed.length,1)
+  assert.equal(review.pending[0].id,preview.pending[1].id)
+  set(new TextDecoder().decode(revised.render((_,op) => op)))
+  const after = readPage(page,0)
+  assert.equal(after.runs[0].text,'01\ufffd')
+  assert.equal(after.runs[1].x,before.runs[1].x)
+  await assert.rejects(processPDF(await fixture('line'),{mode:'full',removeGlyphs:['stale']}),/could not be matched/)
+})
+
+test('an inconclusive glyph probe alone does not block identification, a confirmed fault does', async () => {
+  const {report} = await full(await fixture())
+  const check = id => report.preflight.checks.find(c => c.id === id)
+  check('embedding').status = 'clear'
+  check('notdef-winansi').status = 'untested'
+  assert.equal(uaDecision(report), null)
+  check('notdef-winansi').status = 'issue'
+  assert.ok(uaDecision(report).blockingChecks.includes('notdef-winansi'))
+})

@@ -204,7 +204,7 @@ function refresh() {
         'Untagged baseline' : formatNumber(issues) + ' local issue' + (issues === 1 ? '' : 's')
       const detail = mode === 'strip' ? brief :
         (pdfUa1.identified ? 'PDF/UA-1 ID included' : 'No PDF/UA-1 ID') + ' · ' + brief
-      output = modes[mode] + ' · Output ready · ' + detail
+      output = modes[mode] + ' · Output ready · ' + detail + (entry.output.glyphs?.length ? ' · Review glyphs' : '')
     }
     const route = !reason && choice === 'auto' ? 'Auto → ' + modes[routeMode(entry, choice)] : ''
     entry.state.textContent = [entry.processing ? 'Processing…' : output || route, reason || entry.error].filter(Boolean).join(' · ')
@@ -475,6 +475,19 @@ function download(data, name, type) {
   anchor.remove()
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
+const rename = byId('rename')
+rename.checked = false
+rename.onchange = () => {
+  byId('name-note').textContent = rename.checked ? 'Adds -repaired, -fully-tagged or -stripped.' :
+    'Original names are kept. Save copies in a separate folder.'
+}
+function pdfName(entry) {
+  if (!rename.checked) return entry.file.name
+  return stem(entry) + '.pdf'
+}
+function reportName(file) {
+  return file.replace(/\.pdf$/i, '') + '-report.json'
+}
 function stem(entry) {
   const clean = entry.file.name.replace(/\.pdf$/i, '')
     .replace(/[\\/:*?"<>|\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '_')
@@ -492,10 +505,16 @@ const reportData = entry => strToU8(JSON.stringify(entry.output.report, null, 2)
 byId('batch').onclick = () => {
   try {
     const files = Object.create(null)
-    queue.filter(entry => entry.inBatch).forEach((entry, i) => {
-      const name = String(i + 1).padStart(2, '0') + '-' + stem(entry)
-      files[name + '.pdf'] = entry.output.bytes
-      files[name + '-report.json'] = reportData(entry)
+    const entries = queue.filter(entry => entry.inBatch)
+    const names = entries.map(entry => pdfName(entry).replace(/[\\/\x00-\x1f]/g, '_'))
+    const seen = new Set()
+    entries.forEach((entry, i) => {
+      const base = names[i]
+      const keys = [base, reportName(base)].map(n => n.normalize('NFC').toLowerCase())
+      const prefix = keys.some(k => seen.has(k)) ? 'copy-' + (i + 1) + '/' : ''
+      keys.forEach(k => seen.add(k))
+      files[prefix + base] = entry.output.bytes
+      files[prefix + reportName(base)] = reportData(entry)
     })
     download(zipSync(files, { level: 0 }), 'hbp-outputs-and-reports.zip', 'application/zip')
   } catch (error) {
@@ -693,11 +712,18 @@ function showResults(entry) {
   const actions = el('div', '', 'group')
   const pdf = el('button', 'Download PDF', 'button primary')
   pdf.prepend(icon('download'))
-  pdf.onclick = () => download(bytes, stem(entry) + '.pdf', 'application/pdf')
+  pdf.onclick = () => download(bytes, pdfName(entry), 'application/pdf')
   const json = el('button', 'Report (.json)', 'button')
   json.prepend(icon('download'))
-  json.onclick = () => download(reportData(entry), stem(entry) + '-report.json', 'application/json')
+  json.onclick = () => download(reportData(entry), reportName(pdfName(entry)), 'application/json')
   actions.append(pdf, json)
+  if (entry.output.glyphs?.length) {
+    const review = el('button', 'Review glyphs (' + entry.output.glyphs.length + ')', 'button')
+    review.onclick = () => { if (!busy && !reading) reviewGlyphs([entry]) }
+    actions.append(review)
+  }
+  if (report.deletedGlyphs?.length)
+    results.append(el('p', 'Glyphs deleted from this copy · ' + report.deletedGlyphs.length, 'verification'))
   const { identified, reason, status } = report.pdfUa1
   const ua = el('div', '', 'ua-status')
   ua.id = 'ua-result'
@@ -753,6 +779,7 @@ byId('process').onclick = async () => {
   for (const entry of targets) {
     entry.error = ''
     entry.output = null
+    entry.removals = []
   }
   if (targets.includes(selected)) setTab('preview')
   refresh()
@@ -785,6 +812,91 @@ byId('process').onclick = async () => {
     (saved < targets.length ? ' See file details for errors.' : ' Review results before use.')
   if (!targets.includes(selected)) selectFile(targets[0])
   refresh()
-  if (!byId('results').hidden && !document.querySelector('dialog[open]')) byId('results-tab').focus()
+  if (!document.querySelector('dialog[open]')) {
+    if (!byId('results').hidden) byId('results-tab').focus()
+    const flagged = targets.filter(e => e.output?.glyphs?.length)
+    if (flagged.length) await reviewGlyphs(flagged)
+  }
 }
 refresh()
+
+// Finish the batch before prompting. Rebuild from the original for each
+// approved edit. The last verified output remains available on failure.
+async function reviewGlyphs(entries) {
+  const dialog = byId('glyph'), crop = byId('glyph-crop'), info = byId('glyph-info')
+  const keep = byId('keep-glyph'), remove = byId('delete-glyph'), stop = byId('glyph-stop')
+  const help = byId('glyph-help')
+  let cancelled = false, dirty = false, task
+  dialog.oncancel = event => { if (dirty) event.preventDefault() }
+  stop.onclick = () => dialog.close()
+  dialog.showModal()
+  try {
+    for (const entry of entries) {
+      const candidates = entry.output.glyphs
+      for (const [index, g] of candidates.entries()) {
+        if (!dialog.open || cancelled) return
+        info.textContent = entry.file.name + ' · Page ' + g.page + ' · ' + (index+1) + ' of ' +
+          candidates.length + ' · Code ' + g.code
+        const ctx = crop.getContext('2d')
+        ctx.clearRect(0, 0, crop.width, crop.height)
+        remove.disabled = true
+        keep.disabled = true
+        help.textContent = 'Rendering the original page…'
+        try {
+          if (!task) task = getDocument({data: await readFile(entry.file), enableXfa:false,
+            isEvalSupported:false, useWasm:false, useWorkerFetch:false, disableAutoFetch:true,
+            wasmUrl:new URL('./decoders/',document.baseURI).href})
+          const page = await (await task.promise).getPage(g.page)
+          const scale = 5, viewport = page.getViewport({scale})
+          const x = Math.min(Math.max(0, scale*(g.x+g.width/2)-crop.width/2), viewport.width-crop.width)
+          const y = Math.min(Math.max(0, scale*(g.y-g.height/3)-crop.height/2), viewport.height-crop.height)
+          await page.render({canvasContext:ctx,viewport,transform:[1,0,0,1,-x,-y]}).promise
+          if (!dialog.open) return
+          ctx.lineWidth = 4
+          ctx.strokeStyle = '#b73312'
+          ctx.strokeRect(g.x*scale-x-3,(g.y-g.height)*scale-y-3,g.width*scale+6,g.height*scale*1.25+6)
+          const safe = g.editable && g.x >= 0 && g.y >= 0 && g.x+g.width <= 792 && g.y <= 612
+          remove.disabled = !safe
+          help.textContent = safe ?
+            'The outlined code may appear blank. Delete only if it is stray. This reruns the checks and replaces the current export and its review notes. Your original stays unchanged.' :
+            'This character may carry meaningful text or be part of an OCR layer. Check it in Acrobat. Automatic deletion is unavailable.'
+        } catch {
+          help.textContent = 'Preview unavailable. The glyph will be kept.'
+        }
+        if (!dialog.open) return
+        keep.disabled = false
+        keep.focus()
+        const action = await new Promise(resolve => {
+          dialog.onclose = () => resolve('stop')
+          keep.onclick = () => resolve('keep')
+          remove.onclick = () => resolve('remove')
+        })
+        if (action === 'stop') return
+        if (action !== 'remove') continue
+        dirty = keep.disabled = remove.disabled = stop.disabled = true
+        help.textContent = 'Rebuilding the copy and checking PDF/UA eligibility…'
+        try {
+          const removeGlyphs = [...entry.removals,g.id]
+          const next = await processPDF(await readFile(entry.file), {...entry.output.report.options, removeGlyphs})
+          entry.output = next
+          entry.removals = removeGlyphs
+          refresh()
+          selectFile(entry)
+        } catch (error) {
+          cancelled = true
+          notice('The edit could not be verified. Previous export retained. ' + message(error))
+        } finally {
+          dirty = keep.disabled = stop.disabled = false
+        }
+      }
+      task?.destroy()
+      task = null
+    }
+  } finally {
+    task?.destroy()
+    if (dialog.open) dialog.close()
+    dialog.onclose = keep.onclick = remove.onclick = null
+    crop.width = crop.width
+    info.textContent = ''
+  }
+}

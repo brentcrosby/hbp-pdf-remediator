@@ -1,6 +1,6 @@
 # Local preflight and PAC 3 comparison
 
-Version 0.4.0 · December 23, 2026
+Version 0.5.0 · December 23, 2026
 
 [Open HBP Remediator](https://brentcrosby.github.io/hbp-pdf-remediator/). Process a public test report, select its **Results** and open **Local check details**. Filter by issues, cautions, manual checks, untested items or all checks. The comparison counts affected checks once each. Detail rows show occurrence counts and a bounded set of examples. The initial comparison includes the input's existing defects. The detail list describes the export. Download **Report (.json)** to see both lists and changes by check ID.
 
@@ -49,6 +49,8 @@ The independent tests group related conditions, add HBP-specific checks and incl
 
 ### Font checks
 
+An untested local TrueType probe alone no longer prevents identification. Confirmed missing glyphs remain issues. After a confirmed deletion the application repeats the checks on the revised copy. Other failures still apply. Review the original and final PDF in the installed checkers.
+
 The glyph probe reads text-show bytes directly from the PDF and checks the embedded font separately from the planned tags. It uses no installed system fonts. The historical check ID `notdef-winansi` now covers two paths.
 
 - For simple nonsymbolic WinAnsi TrueType fonts, it checks for glyph zero using the embedded Windows Unicode [format 4 mapping](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap).
@@ -62,7 +64,7 @@ The grid algorithm expands positive RowSpan and ColSpan values, checks row occup
 
 ## Identification in the report
 
-The `pdfUa1` record reports `included`, `withheld`, `disabled` or `stripped`, the reason and any blocking check IDs. `identified` records whether this export contains the identifier. No status asserts that a human or desktop checker approved the PDF. Retained layers or attachments, untested nested forms and incomplete visible glyph coverage can each withhold the identifier. Keep the original PDF and check the exact saved copy.
+The `pdfUa1` record reports `included`, `withheld`, `disabled` or `stripped`, the reason and any blocking check IDs. `identified` records whether this export contains the identifier. No status asserts that a human or desktop checker approved the PDF. Retained layers or attachments, untested nested forms and confirmed missing glyphs can each withhold the identifier. Keep the original PDF and check the exact saved copy.
 
 ## Calibrate against the installed checker
 

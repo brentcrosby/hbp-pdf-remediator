@@ -4,7 +4,7 @@ An independent, experimental desktop browser tool for three Highway Bridge Progr
 
 ## Try it
 
-[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). Version 0.4 compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
+[Open the live application](https://brentcrosby.github.io/hbp-pdf-remediator/). Version 0.5 compares the original and exported files using a [local preflight](PREFLIGHT.md) based on published PAC 3 examples, PDF/UA-1 failure conditions and project requirements. It includes separate manual checks and coverage gaps. Optional PAC observations are saved with the output fingerprint in downloaded reports.
 
 For a folder of **Lump Sum Backup**, **Lump Sum Item** and **Line Item** reports, choose **Choose folder** or drop the folder onto Documents. Subfolders are included. Check the file list before processing. Select **Auto** to repair tagged files and fully tag untagged files in the same run. Choose **Process PDFs**, then **Download ZIP**. Each successful PDF has a matching JSON report. Check for skipped files or errors before treating a batch as complete.
 
@@ -20,6 +20,12 @@ You can also select individual PDFs. Inspect the original pages and the detected
 **PDF/UA-1 identification is part of the normal download.** Leave all nine remediation options on. Each Repair or Full export removes inherited claims and checks its new structure. Eligible files get a fresh XMP identifier automatically. The result panel and JSON explain the decision per file, including in batches. Strip, limited repair and partial configurations never add an identifier. If checks block identification, the verified repair is still available when safe.
 
 The identifier is a conformance claim. Local checks alone cannot establish accessibility. Keep exports in testing until the technical and human reviews are complete. **Acrobat Pro and PAC 3 verification remain outstanding.** See [the test guide](TESTING.md) for official report links, the matched trial, remaining checks and finalization.
+
+### Names and glyph review
+
+**Rename output PDFs by mode** starts off. Downloads keep the original PDF name, including its extension. Save outputs to a separate directory to avoid replacing originals. A browser can add a number to resolve conflicts. For duplicate names the ZIP uses separate numbered folders. Enable the checkbox to append the processing mode.
+
+The batch finishes before the glyph dialog opens. Check the highlighted detail against the original page. Choose **Keep glyph** or **Delete glyph from copy** for each isolated missing character. Closing keeps remaining characters. Reopen the dialog from **Review glyphs** in Results. A successful deletion regenerates that file and its report, including the PDF/UA decision. Keep any previous checker notes separately. Financial content, text with protected replacement semantics, OCR and uncertain mappings can require manual work. Review the affected page after any deletion.
 
 ### Edited copies and diagnostics
 
@@ -39,7 +45,7 @@ Both the repaired published originals and fully tagged baselines produced the fo
 | PDF/UA-1 identifier | Included | Withheld | Included |
 | Remaining veraPDF UA-1 failed checks | 0 | 2 | 0 |
 
-The nine Line Item tables include three multi-page Phase Funding Details histories. The engine found 46 previously unassociated monetary runs in the Lump Sum report. It retained all displayed figures, including 12 possible rounding or OCR discrepancies. The separate Lump Sum Item grid retained three one-dollar row discrepancies. Both remediation modes passed all 106 veraPDF UA-1 rules on these two lump sum formats. An original page 6 font issue prevented automatic identification of the Line Item copies.
+The nine Line Item tables include three multi-page Phase Funding Details histories. The engine found 46 previously unassociated monetary runs in the Lump Sum report. It retained all displayed figures, including 12 possible rounding or OCR discrepancies. The separate Lump Sum Item grid retained three one-dollar row discrepancies. Both remediation modes passed all 106 veraPDF UA-1 rules on these two lump sum formats. These results retain the original page 6 glyph. After confirming deletion of that one stray glyph, both Line Item test exports included the identifier and passed veraPDF’s machine checks.
 
 ## Local setup
 

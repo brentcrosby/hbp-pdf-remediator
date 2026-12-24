@@ -187,6 +187,8 @@
           <p id="strip-message" hidden>Strip mode removes accessibility structure and previous PDF/UA identification. Use the output only as a test baseline.</p>
         </fieldset>
         <div class="run">
+          <label class="option" for="rename">Rename output PDFs by mode<input id="rename" type="checkbox" autocomplete="off"></label>
+          <p id="name-note">Original names are kept. Save copies in a separate folder.</p>
           <p id="eligibility" hidden></p>
           <progress id="progress" max="1" aria-label="Batch progress" hidden></progress>
           <div id="status" role="status" aria-atomic="true"></div>
@@ -197,6 +199,16 @@
   </main>
   <footer class="wrap">Independent experimental tool. No government affiliation or endorsement. Verify all outputs in Acrobat and PAC 3.</footer>
 
+  <dialog id="glyph" aria-labelledby="glyph-heading" aria-describedby="glyph-info glyph-help">
+    <div class="dialog-title"><h2 id="glyph-heading">Review flagged glyph</h2><button class="plain square" id="glyph-stop" aria-label="Close and keep remaining glyphs">×</button></div>
+    <p id="glyph-info"></p>
+    <canvas width="1080" height="312" id="glyph-crop" aria-label="Original page detail with flagged character outlined"></canvas>
+    <p id="glyph-help" role="status"></p>
+    <div class="group">
+      <button class="button" id="keep-glyph" autofocus>Keep glyph</button>
+      <button class="button primary" id="delete-glyph" disabled>Delete glyph from copy</button>
+    </div>
+  </dialog>
   <dialog id="privacy" aria-labelledby="privacy-title">
     <div class="dialog-title"><h2 id="privacy-title">Privacy and local processing</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
     <p>The web edition requests static app files from the site host. The standalone HTML edition bundles those files for offline use. No account is needed.</p>
@@ -208,6 +220,7 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <div class="dialog-title"><h2 id="guide-title">Testing guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
     <p>Choose files or a folder containing Lump Sum Backup, Lump Sum Item and Line Item reports. Subfolders are included. Your browser may call this an upload. All processing stays on this device.</p>
+    <p>Names stay unchanged unless you enable Rename output PDFs by mode. Save to a new folder. Duplicate names in a ZIP use numbered folders. After processing you can review missing glyphs on the original page. Delete only confirmed stray characters. The app regenerates the copy and repeats the PDF/UA checks. Keeping a confirmed font error can prevent identification.</p>
     <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes each successful PDF and its JSON report from the latest run.</p>
     <p>In <strong>Repair existing tags</strong>, open Remediation options to turn <strong>Reconstruct tables</strong> on or off. Leave it on for funding tables. Full auto-tagging always builds the tables because the input has no tags. Strip tags creates an untagged copy and skips table repair.</p>
     <ol>

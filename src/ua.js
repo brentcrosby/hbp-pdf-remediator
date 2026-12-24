@@ -113,7 +113,7 @@ export function uaDecision(report) {
   const blocked = checks.filter(c => {
     if (c.id === 'ua-id') return false
     if (c.status === 'untested') return !external.has(c.id) &&
-      !(c.id === 'notdef-winansi' && stats.textShows > 0 && stats.visibleTextShows === 0)
+      !(c.id === 'notdef-winansi' && stats.textShows > 0)
     if (c.status === 'review') return !allowedCaution(c, stats)
     return !['clear', 'na', 'manual'].includes(c.status)
   }).sort((a, b) => Number(b.status === 'issue') - Number(a.status === 'issue'))
@@ -128,7 +128,7 @@ export function uaDecision(report) {
     'grid', 'scope', 'summary', 'dimensions', 'fiscal-alignment', 'tree', 'number-tree', 'mcid']
   if (report.links) required.push('link-owner', 'link-text', 'link-index', 'link-contents', 'tabs')
   if (stats.phaseRecords) required.push('phase-context', 'headers', 'header-cycle')
-  if (stats.visibleTextShows) required.push('notdef-winansi')
+  if (stats.visibleTextShows && status.get('notdef-winansi') !== 'untested') required.push('notdef-winansi')
   const missing = required.filter(id => status.get(id) !== 'clear')
   if (missing.length || status.get('ua-id') !== 'issue' || scan.h1 !== 1 ||
     !scan.tables || scan.tables !== report.tables || scan.tags !== report.outputTags ||
