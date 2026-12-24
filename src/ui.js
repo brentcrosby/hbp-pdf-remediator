@@ -1,4 +1,4 @@
-import { titleParts, formatTitle } from './titles.js'
+import { titleParts, formatTitle, validDate } from './titles.js'
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { strToU8, zipSync } from 'fflate'
@@ -181,6 +181,7 @@ const titleInput = byId('pdf-title')
 const titleSummaries = byId('title-summaries')
 const partFields = {city:byId('title-city'), type:byId('title-type'), date:byId('title-date')}
 function fillTitle(entry) {
+  byId('share-status').textContent = ''
   titleInput.value = entry?.title || ''
   titleSummaries.checked = entry?.summaryStyle !== 'automatic'
   for (const [key,field] of Object.entries(partFields)) field.value = entry?.parts?.[key] || ''
@@ -204,6 +205,23 @@ for (const [key,field] of Object.entries(partFields)) {
     updateTitle()
   }
 }
+byId('share-title').onclick = () => {
+  const city = partFields.city.value.trim()
+  const date = partFields.date.value
+  if (busy || reading || !city || !validDate(date)) return
+  let count = 0
+  for (const entry of queue) {
+    if (!entry.parts?.type.trim()) continue
+    entry.parts = { ...entry.parts, city, date }
+    entry.title = formatTitle(entry.parts)
+    count++
+  }
+  fillTitle(selected)
+  updateTitle()
+  const skipped = queue.length - count
+  byId('share-status').textContent = 'Updated ' + count + ' titles for ' + city + ' · ' + date +
+    (skipped ? '. Skipped ' + skipped + ' without a report type.' : '')
+}
 function titleSettings(entry) {
   return { customTitle: entry.title?.trim() || '', summaryStyle: entry.summaryStyle || 'title' }
 }
@@ -220,18 +238,22 @@ function showTitleSettings() {
   titleInput.disabled = busy || !active || !selected?.info
   for (const field of Object.values(partFields)) field.disabled = titleInput.disabled
   byId('reset-title').disabled = titleInput.disabled
+  byId('batch-title').hidden = queue.length < 2
+  byId('share-title').disabled = titleInput.disabled || reading ||
+    !partFields.city.value.trim() || !validDate(partFields.date.value)
   titleSummaries.disabled = busy
   byId('title-file').textContent = selected?.file.name || ''
   byId('summary-choice').hidden = !active || !preferences.summaries || !titleInput.value.trim()
   const incomplete = selected?.parts && !formatTitle(selected.parts) && !titleInput.value.trim()
   byId('title-help').textContent = !active ? 'Enable Update metadata in Remediation options to set a title.' :
     incomplete ? 'Check the place, report type and date or enter a final title. A blank title uses the usual PDF settings.' :
-      'Sets the description and keywords too. Editing a part rebuilds the title without changing the template or filename.'
+      'Sets the description and keywords too. Editing a part rebuilds the title without changing the template.'
   byId('title-change').hidden = !selected || !titleChanged(selected)
 }
 titleInput.oninput = titleSummaries.onchange = updateTitle
 function updateTitle() {
   if (!selected || busy) return
+  byId('share-status').textContent = ''
   selected.title = titleInput.value
   selected.summaryStyle = titleSummaries.checked ? 'title' : 'automatic'
   refresh()
@@ -545,20 +567,25 @@ function download(data, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 const rename = byId('rename')
-rename.checked = false
-rename.onchange = () => {
-  byId('name-note').textContent = rename.checked ? 'Adds -repaired, -fully-tagged or -stripped.' :
-    'Original names are kept. Save copies in a separate folder.'
+const titleName = byId('title-name')
+titleName.checked = rename.checked = false
+titleName.onchange = rename.onchange = () => {
+  byId('name-note').textContent = [
+    titleName.checked ? 'Uses the applied PDF title or the original name if no title was applied.' : '',
+    rename.checked ? 'Adds -repaired, -fully-tagged or -stripped.' : ''
+  ].filter(Boolean).join(' ') || 'Original names are kept. Save copies in a separate folder.'
 }
 function pdfName(entry) {
-  if (!rename.checked) return entry.file.name
-  return stem(entry) + '.pdf'
+  const {mode, options} = entry.output.report
+  const title = titleName.checked && mode !== 'strip' && options.metadata && options.customTitle
+  if (!title && !rename.checked) return entry.file.name
+  return stem(title || entry.file.name) + (rename.checked ? '-' + suffix[mode] : '') + '.pdf'
 }
 function reportName(file) {
   return file.replace(/\.pdf$/i, '') + '-report.json'
 }
-function stem(entry) {
-  const clean = entry.file.name.replace(/\.pdf$/i, '')
+function stem(value) {
+  const clean = value.replace(/\.pdf$/i, '')
     .replace(/[\\/:*?"<>|\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '_')
     .replace(/^[. ]+/, '').replace(/^(con|nul|prn|aux|com\d|lpt\d)\./i, '_$&')
   // Leave room in a 255-byte filename for the ZIP index, suffix and extension.
@@ -568,7 +595,7 @@ function stem(entry) {
     if (bytes > 210) break
     name += char
   }
-  return (name.trim() || 'report') + '-' + suffix[entry.output.report.mode]
+  return name.trim().replace(/[. ]+$/, '').replace(/^(con|nul|prn|aux|com\d|lpt\d)$/i, '_$&') || 'report'
 }
 const reportData = entry => strToU8(JSON.stringify(entry.output.report, null, 2))
 byId('batch').onclick = () => {

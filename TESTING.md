@@ -42,6 +42,10 @@ python test/validate.py "$D/original.pdf" "$D/published-repair.pdf" repair --pdf
 
 Skip the B command until Adobe input exists. Also compare B against A to identify any changes introduced by Acrobat. Inspect **both** `regressionPass` and `veraPDF.failures`. Exit status reflects project checks. A passing regression suite can coexist with unresolved PDF/UA issues. Use `--expect-ua yes` for an identified output and `--expect-ua no` for a withheld or stripped one. With `--expect-ua yes --vera`, a machine validation failure also fails the regression run. The default auto setting verifies any identifier it finds. Strip always forbids identification.
 
+## Version 0.8 mixed batch titles
+
+Load all three report types in Auto. Set Monterey and 20261102 on one file. Choose Apply city and date to all. Verify that each final title retains its own report type. Process and download the ZIP with both filename options off. Enable Use PDF titles as filenames and download again. Compare original and title-based names, matching JSON files, title metadata and summaries. Check that a per-file edit after applying the shared fields affects only that file and blocks stale downloads until reprocessing.
+
 ## Version 0.7 automatic titles
 
 Use local copies of all three AMBAG formats. Name the Line Item copy `dist05-associationofmonterelineitem-20261102.pdf` and the Lump Sum Item copy `dist05-associationofmoneterelumpsumitem-20260318.pdf`. Verify **Monterey Line Item 20261102** and **Monterey Lump Sum Item 20260318**. The test date deliberately differs from the Line Item cover. Correct a city, switch files and return, then try Reset suggestion. Try a filename with two dates and verify the date needs manual entry.

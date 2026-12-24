@@ -29,11 +29,15 @@ Edit any of the three fields to rebuild the title, or type directly in **Final P
 
  The title fills the document title, description (Subject) and keywords. **Use this title for all table summaries** starts checked and replaces existing summaries as well. Clear it to use normal table-specific summaries, which can help readers distinguish funding grids. Leave the title blank for the original automatic behavior.
 
-The field controls the selected document only. It leaves the printed heading, filename and page content intact. The metadata and summary switches still apply. Strip ignores the override. After changing a title, process the file again before downloading.
+By default, edits affect the selected document only. For a mixed batch, load all PDFs, choose **Auto**, then enter a city and valid YYYYMMDD date on one file. **Apply city and date to all** replaces final titles throughout the current queue, including custom titles. Each file keeps its own report type and summary preference. Files without a type are skipped. You can still edit individual titles afterward.
+
+The title editor controls metadata. It leaves the printed heading, filename and page content intact. The metadata and summary switches still apply. Strip ignores the override. After changing a title, process the file again before downloading.
 
 ### Names and glyph review
 
-**Rename output PDFs by mode** starts off. Downloads keep the original PDF name, including its extension. Save outputs to a separate directory to avoid replacing originals. A browser can add a number to resolve conflicts. For duplicate names the ZIP uses separate numbered folders. Enable the checkbox to append the processing mode.
+Enable **Use PDF titles as filenames** for downloads such as `Monterey Line Item 20261102.pdf`. This also applies to ZIP contents and the matching report names. Files without an applied title keep their original names. Invalid filename characters are replaced and long names may be shortened.
+
+Both filename options start off. Downloads keep the original PDF name, including its extension. Save outputs to a separate directory to avoid replacing originals. A browser can add a number to resolve conflicts. For duplicate names the ZIP uses separate numbered folders. Enable **Rename output PDFs by mode** to append the processing mode to either naming style.
 
 The batch finishes before the glyph dialog opens. Check the highlighted detail against the original page. Choose **Keep glyph** or **Delete glyph from copy** for each isolated missing character. Closing keeps remaining characters. Reopen the dialog from **Review glyphs** in Results. A successful deletion regenerates that file and its report, including the PDF/UA decision. Keep any previous checker notes separately. Financial content, text with protected replacement semantics, OCR and uncertain mappings can require manual work. Review the affected page after any deletion.
 

@@ -129,6 +129,16 @@ def check(page, inputs, synthetic, axe):
             expect(page.locator('#process')).to_have_text('Process 3 PDFs')
             expect(page.locator('.file-state', has_text='Full auto-tagging')).to_have_count(2)
             expect(page.locator('.file-state', has_text='Repair existing tags')).to_have_count(1)
+            page.locator('.file-control', has_text='Line Item').click()
+            page.locator('#title-date').fill('20260230')
+            expect(page.locator('#share-title')).to_be_disabled()
+            page.locator('#title-date').fill('20261102')
+            page.locator('#share-title').click()
+            expect(page.locator('#share-status')).to_contain_text('Updated 3 titles')
+            for kind in ('Lump Sum Backup', 'Lump Sum Item', 'Line Item'):
+                page.locator('.file-control', has_text=kind).click()
+                expect(page.locator('#pdf-title')).to_have_value('Monterey ' + kind + ' 20261102')
+                page.locator('#reset-title').click()
             custom = 'Area 7 & North – Test'
             page.locator('.file-control', has_text='Lump Sum Item').click()
             page.locator('#pdf-title').fill(custom)
@@ -165,6 +175,11 @@ def check(page, inputs, synthetic, axe):
                     assert report['options']['summaryTitle'] == (custom if report['format']=='item' else '')
                     routes[report['format']] = report['mode']
                 assert routes == {'lump': 'full', 'line': 'repair', 'item': 'full'}
+            page.locator('#title-name').check()
+            with zipfile.ZipFile(io.BytesIO(download('#batch'))) as archive:
+                assert set(n for n in archive.namelist() if n.endswith('.pdf')) == {
+                    'same.pdf', custom + '.pdf', 'Monterey Bay Line Item 20261102.pdf'}
+            page.locator('#title-name').uncheck()
             page.locator('#pdf-title').fill('Revised title')
             expect(page.locator('#batch')).to_be_disabled()
             page.locator('#pdf-title').fill(custom)

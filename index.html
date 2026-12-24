@@ -122,6 +122,11 @@
               <label>Date (YYYYMMDD)<input id="title-date" inputmode="numeric" placeholder="YYYYMMDD" maxlength="8" autocomplete="off" aria-describedby="title-help"></label>
             </div>
             <datalist id="title-types"><option value="Line Item"></option><option value="Lump Sum Item"></option><option value="Lump Sum Backup"></option></datalist>
+            <div id="batch-title" hidden>
+              <button type="button" class="plain" id="share-title" aria-describedby="share-help">Apply city and date to all</button>
+              <span id="share-help">Replaces custom titles using each file’s own report type.</span>
+              <div id="share-status" role="status"></div>
+            </div>
             <label for="pdf-title">Final PDF title</label>
             <input type="text" id="pdf-title" placeholder="Leave blank for automatic settings" spellcheck="false" autocomplete="off" aria-describedby="title-help">
             <p id="title-help"></p>
@@ -201,6 +206,7 @@
           <p id="strip-message" hidden>Strip mode removes accessibility structure and previous PDF/UA identification. Use the output only as a test baseline.</p>
         </fieldset>
         <div class="run">
+          <label class="option" for="title-name">Use PDF titles as filenames<input id="title-name" type="checkbox" autocomplete="off"></label>
           <label class="option" for="rename">Rename output PDFs by mode<input id="rename" type="checkbox" autocomplete="off"></label>
           <p id="name-note">Original names are kept. Save copies in a separate folder.</p>
           <p id="eligibility" hidden></p>
@@ -234,8 +240,8 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <div class="dialog-title"><h2 id="guide-title">Testing guide</h2><button class="plain square close" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button></div>
     <p>Choose files or a folder containing Lump Sum Backup, Lump Sum Item and Line Item reports. Subfolders are included. Your browser may call this an upload. All processing stays on this device.</p>
-    <p>Select a file to review the suggested city, report type and filename date. Edit any part to rebuild the title or enter a custom final title. Reset suggestion restores the original suggestion. The report type field only changes title text. The app uses it for the title, description, keywords and, by default, every table summary. Clear the summary checkbox to retain table-specific descriptions. Leave the field blank to keep normal settings. The visible cover and filename stay unchanged.</p>
-    <p>Names stay unchanged unless you enable Rename output PDFs by mode. Save to a new folder. Duplicate names in a ZIP use numbered folders. After processing you can review missing glyphs on the original page. Delete only confirmed stray characters. The app regenerates the copy and repeats the PDF/UA checks. Keeping a confirmed font error can prevent identification.</p>
+    <p>Select a file to review the suggested city, report type and filename date. Edit any part to rebuild the title or enter a custom final title. Reset suggestion restores the original suggestion. The report type field only changes title text. The app uses it for the title, description, keywords and, by default, every table summary. Clear the summary checkbox to retain table-specific descriptions. Leave the field blank to keep normal settings. The printed cover stays unchanged. Apply city and date to all rebuilds titles for the current batch using each report’s own type.</p>
+    <p>Enable Use PDF titles as filenames to name each download after its title. Rename output PDFs by mode adds a mode suffix. Both are optional. Save to a new folder. Duplicate names in a ZIP use numbered folders. After processing you can review missing glyphs on the original page. Delete only confirmed stray characters. The app regenerates the copy and repeats the PDF/UA checks. Keeping a confirmed font error can prevent identification.</p>
     <p>For a mixed batch, select <strong>Auto</strong>. The app detects each report format, repairs tagged files and runs experimental Full auto-tagging on untagged files. Both routes reconstruct tables. Check the file list for skipped reports or errors. Download ZIP includes each successful PDF and its JSON report from the latest run.</p>
     <p>In <strong>Repair existing tags</strong>, open Remediation options to turn <strong>Reconstruct tables</strong> on or off. Leave it on for funding tables. Full auto-tagging always builds the tables because the input has no tags. Strip tags creates an untagged copy and skips table repair.</p>
     <ol>

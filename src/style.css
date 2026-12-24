@@ -301,3 +301,7 @@ dialog h2 { font-size: 20px; }
 #title-editor .title-parts input { font-size:13px; font-weight:430; color:var(--ink); min-width:0; }
 #pdf-title { font-weight:580; }
 @media(max-width:630px) { .title-parts { grid-template-columns:1fr; gap:0; } }
+
+#batch-title { margin: 3px 0 12px; color: #485979; font-size: 12px; line-height: 1.5; }
+#share-title { margin-right: 6px; color: var(--blue); font-weight: 620; }
+#share-status { font-weight: 600; }
